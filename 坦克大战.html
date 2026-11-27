@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>坦克大战 · 局域网联机</title>
+<style>
+  :root{
+    --bg:#12100E; --panel:#1B1814; --panel2:#221E19; --line:#302A23;
+    --ink:#EDE7DA; --sub:#9A9080; --dim:#6E665A;
+    --p0:#E8B33A; --p0d:#7A5A10;
+    --p1:#5FD3C4; --p1d:#1F5B54;
+    --enemy:#E0594A; --ed:#7A2A20;
+    --brick:#8A4B2A; --brick2:#5C2E18;
+    --steel:#8A9096; --steel2:#C4C9CE;
+    --water:#1F4E63; --grass:#3E5A34;
+    --gold:#C9A227;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    min-height:100vh; padding:18px;
+    background-image:radial-gradient(circle at 50% 0%, #1D1914 0%, #12100E 62%);
+  }
+  .wrap{width:min(560px, calc(100vw - 36px)); display:flex; flex-direction:column; flex-shrink:0}
+  header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px;gap:10px}
+  h1{font-size:19px;letter-spacing:.08em;font-weight:600}
+  h1 span{font-size:11px;color:var(--dim);letter-spacing:.16em;margin-left:8px}
+  .net{font-size:11.5px;color:var(--sub);display:flex;align-items:center;gap:6px}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--dim)}
+  .dot.on{background:var(--p1);box-shadow:0 0 6px var(--p1)}
+
+  .hud{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:9px 14px;border:1px solid var(--line);border-bottom:0;
+    background:var(--panel);border-radius:2px 2px 0 0;font-size:12.5px;color:var(--sub)
+  }
+  .hud b{color:var(--ink);font-variant-numeric:tabular-nums;font-size:14px;font-weight:600}
+  .hud .sep{flex:1}
+  .lives{display:flex;gap:4px}
+  .life{width:9px;height:9px;border-radius:1px;background:var(--p0)}
+  .life.off{background:var(--line)}
+
+  .stage{position:relative;width:100%;aspect-ratio:1/1;border:1px solid var(--line);border-radius:0 0 2px 2px;overflow:hidden;background:#0B0A08}
+  canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+
+  .overlay{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(8,7,6,.82);backdrop-filter:blur(3px);flex-direction:column;gap:14px;text-align:center;padding:24px;
+  }
+  .overlay.hide{display:none}
+  .overlay h2{font-size:17px;letter-spacing:.1em;font-weight:600}
+  .overlay p{font-size:12.5px;color:var(--sub);line-height:1.75;max-width:340px}
+  .overlay .big{font-size:26px;letter-spacing:.12em;font-weight:700}
+  .btn{
+    padding:9px 22px;border:1px solid var(--gold);border-radius:2px;background:transparent;
+    color:var(--gold);font-size:13px;letter-spacing:.12em;cursor:pointer;transition:.16s;font-family:inherit
+  }
+  .btn:hover{background:var(--gold);color:#12100E}
+  .btn:disabled{opacity:.4;cursor:default}
+  footer{margin-top:11px;font-size:11.5px;color:var(--dim);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  kbd{background:var(--panel2);border:1px solid var(--line);border-radius:2px;padding:1px 5px;font-size:11px;color:var(--sub);font-family:ui-monospace,Menlo,monospace}
+  @media (max-width:520px){ h1{font-size:17px} .hud{font-size:11.5px;gap:10px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>坦克大战<span>BATTLE CITY · LAN</span></h1>
+    <div class="net"><span class="dot" id="netdot"></span><span id="nettext">连接中…</span></div>
+  </div>
+
+  <div class="hud">
+    <span>分数 <b id="hScore">0</b></span>
+    <span>剩余 <b id="hLeft">20</b></span>
+    <span class="sep"></span>
+    <span>命</span><div class="lives" id="hLives"></div>
+    <span id="hRoom" style="color:var(--dim)"></span>
+  </div>
+
+  <div class="stage">
+    <canvas id="cv" width="416" height="416"></canvas>
+    <div class="overlay" id="ov">
+      <h2 id="ovTitle">坦克大战</h2>
+      <p id="ovText">守住底部的基地，消灭全部敌人。两人进同一个地址即可合作联机。</p>
+      <button class="btn" id="ovBtn">加入游戏</button>
+    </div>
+  </div>
+
+  <footer>
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动 · <kbd>空格</kbd> 开火</span>
+    <span id="tip">同一局域网，另一台设备打开同一地址加入</span>
+  </footer>
+</div>
+
+<script>
+const CV = document.getElementById('cv');
+const ctx = CV.getContext('2d');
+const CELL = 32, COLS = 13, TANK = 26;
+const API = '';   // 同源
+
+let token = null, mySlot = -1;
+let cur = null, prev = null, curAt = 0;
+let lastTick = -999;
+let joined = false, running = false;
+const AUTO = location.search.includes('auto=1');
+const DEMO = location.search.includes('demo');
+const keys = {u:false,d:false,l:false,r:false,f:false};
+
+/* ---------------- 工具 ---------------- */
+const $ = id => document.getElementById(id);
+function setNet(on, txt){ $('netdot').classList.toggle('on', on); $('nettext').textContent = txt; }
+
+/* ---------------- 绘制 ---------------- */
+const COL = {
+  p0:'#E8B33A', p0d:'#7A5A10',
+  p1:'#5FD3C4', p1d:'#1F5B54',
+  e:'#E0594A', ed:'#7A2A20',
+  brick:'#8A4B2A', brick2:'#5C2E18',
+  steel:'#8A9096', steel2:'#C4C9CE',
+  water:'#1F4E63', water2:'#2E6A82',
+  grass:'#3E5A34',
+  base:'#C9A227', baseD:'#7A6212'
+};
+
+function drawTank(x, y, dir, c, cd, guard){
+  const T = TANK;
+  // 履带
+  ctx.fillStyle = cd;
+  if (dir === 0 || dir === 2){
+    ctx.fillRect(x, y, 5, T);
+    ctx.fillRect(x + T - 5, y, 5, T);
+    ctx.fillStyle = '#00000055';
+    for (let i = 0; i < 4; i++){
+      ctx.fillRect(x, y + 3 + i * 6, 5, 1);
+      ctx.fillRect(x + T - 5, y + 3 + i * 6, 5, 1);
+    }
+  } else {
+    ctx.fillRect(x, y, T, 5);
+    ctx.fillRect(x, y + T - 5, T, 5);
+    ctx.fillStyle = '#00000055';
+    for (let i = 0; i < 4; i++){
+      ctx.fillRect(x + 3 + i * 6, y, 1, 5);
+      ctx.fillRect(x + 3 + i * 6, y + T - 5, 1, 5);
+    }
+  }
+  // 车体
+  ctx.fillStyle = c;
+  ctx.fillRect(x + 5, y + 5, T - 10, T - 10);
+  ctx.fillStyle = 'rgba(255,255,255,.14)';
+  ctx.fillRect(x + 5, y + 5, T - 10, 3);
+  // 炮管
+  ctx.fillStyle = cd;
+  const cx = x + T / 2, cy = y + T / 2;
+  if (dir === 0) ctx.fillRect(cx - 2, y - 7, 4, 15);
+  else if (dir === 2) ctx.fillRect(cx - 2, y + T - 8, 4, 15);
+  else if (dir === 1) ctx.fillRect(x + T - 8, cy - 2, 15, 4);
+  else ctx.fillRect(x - 7, cy - 2, 15, 4);
+  // 炮塔
+  ctx.fillStyle = c;
+  ctx.fillRect(cx - 4, cy - 4, 8, 8);
+  // 保护闪烁
+  if (guard > 0){
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.35 + 0.35 * Math.sin(performance.now() / 90)) + ')';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x - 1, y - 1, T + 2, T + 2);
+  }
+}
+
+function drawBase(bx, by, alive){
+  const px = bx * CELL, py = by * CELL;
+  if (!alive){
+    ctx.fillStyle = '#3A3028';
+    ctx.fillRect(px + 4, py + 8, 24, 20);
+    ctx.fillStyle = '#1A1612';
+    ctx.fillRect(px + 8, py + 12, 16, 12);
+    return;
+  }
+  ctx.fillStyle = COL.baseD;
+  ctx.fillRect(px + 3, py + 9, 26, 21);
+  ctx.fillStyle = COL.base;
+  ctx.beginPath();
+  ctx.moveTo(px + 16, py + 6);
+  ctx.lineTo(px + 27, py + 26);
+  ctx.lineTo(px + 5, py + 26);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#12100E';
+  ctx.fillRect(px + 13, py + 14, 6, 10);
+}
+
+function lerp(a, b, t){ return a + (b - a) * t; }
+
+function entitiesAt(snap, alpha, key){}
+
+function render(){
+  const t = cur ? cur : null;
+  // 背景
+  ctx.fillStyle = '#0B0A08';
+  ctx.fillRect(0, 0, 416, 416);
+  if (!t){ requestAnimationFrame(render); return; }
+
+  // 网格
+  ctx.strokeStyle = '#151310';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= COLS; i++){
+    ctx.beginPath(); ctx.moveTo(i * CELL + .5, 0); ctx.lineTo(i * CELL + .5, 416); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * CELL + .5); ctx.lineTo(416, i * CELL + .5); ctx.stroke();
+  }
+
+  // 水
+  ctx.fillStyle = COL.water;
+  for (const [x, y] of t.waters) ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+  ctx.fillStyle = COL.water2;
+  for (const [x, y] of t.waters){
+    const ph = (performance.now() / 700 + x + y) % 1;
+    ctx.fillRect(x * CELL + 4, y * CELL + 10 + ph * 6, CELL - 8, 2);
+  }
+
+  // 砖
+  for (const [x, y] of t.bricks){
+    const px = x * CELL, py = y * CELL;
+    ctx.fillStyle = COL.brick;
+    ctx.fillRect(px, py, CELL, CELL);
+    ctx.fillStyle = COL.brick2;
+    ctx.fillRect(px, py + 14, CELL, 3);
+    ctx.fillRect(px + 14, py, 3, 14);
+    ctx.fillRect(px + 4, py + 17, 3, 15);
+    ctx.fillRect(px + 24, py + 17, 3, 15);
+  }
+
+  // 钢
+  for (const [x, y] of t.steels){
+    const px = x * CELL, py = y * CELL;
+    ctx.fillStyle = COL.steel;
+    ctx.fillRect(px, py, CELL, CELL);
+    ctx.fillStyle = COL.steel2;
+    ctx.fillRect(px + 3, py + 3, CELL - 6, CELL - 6);
+    ctx.fillStyle = COL.steel;
+    ctx.fillRect(px + 8, py + 8, CELL - 16, CELL - 16);
+  }
+
+  // 基地
+  const b = t.base;
+  drawBase(b.x, b.y, b.alive);
+
+  // 敌人
+  const aEn = Math.min(1, (performance.now() - curAt) / 55);
+  t.enemies.forEach((e, i) => {
+    let ex = e.x, ey = e.y;
+    if (prev && prev.enemies[i] && prev.enemies.length === t.enemies.length){
+      ex = lerp(prev.enemies[i].x, e.x, aEn);
+      ey = lerp(prev.enemies[i].y, e.y, aEn);
+    }
+    drawTank(ex, ey, e.dir, COL.e, COL.ed, e.guard);
+  });
+
+  // 玩家
+  t.players.forEach(p => {
+    let px = p.x, py = p.y;
+    if (prev){
+      const pp = prev.players.find(q => q.slot === p.slot);
+      if (pp){ px = lerp(pp.x, p.x, aEn); py = lerp(pp.y, p.y, aEn); }
+    }
+    const isP0 = p.slot === 0;
+    const c = isP0 ? COL.p0 : COL.p1;
+    const cd = isP0 ? COL.p0d : COL.p1d;
+    if (p.alive) drawTank(px, py, p.dir, c, cd, p.guard);
+  });
+
+  // 子弹
+  for (const bl of t.bullets){
+    const own = bl.own;
+    ctx.fillStyle = own === 'e' ? '#FF8A70' : (own === 'p0' ? '#FFD86B' : '#8FF5E8');
+    ctx.beginPath();
+    ctx.arc(bl.x, bl.y, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    ctx.beginPath();
+    ctx.arc(bl.x, bl.y, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 草（盖在坦克上）
+  for (const [x, y] of t.grasses){
+    const px = x * CELL, py = y * CELL;
+    ctx.fillStyle = 'rgba(62,90,52,.82)';
+    ctx.fillRect(px, py, CELL, CELL);
+    ctx.fillStyle = 'rgba(88,120,72,.6)';
+    for (let i = 0; i < 5; i++){
+      ctx.fillRect(px + 3 + (i * 6) % 22, py + 4 + (i * 9) % 22, 3, 7);
+    }
+  }
+
+  requestAnimationFrame(render);
+}
+
+/* ---------------- HUD ---------------- */
+function updateHud(){
+  if (!cur) return;
+  $('hScore').textContent = cur.score;
+  $('hLeft').textContent = cur.left;
+  const mine = cur.players.find(p => p.slot === mySlot);
+  const lives = mine ? mine.lives : 0;
+  const box = $('hLives');
+  box.innerHTML = '';
+  for (let i = 0; i < 3; i++){
+    const d = document.createElement('div');
+    d.className = 'life' + (i >= lives ? ' off' : '');
+    box.appendChild(d);
+  }
+  $('hRoom').textContent = cur.room.players >= 2 ? '双人合作' : '';
+}
+
+/* ---------------- 网络 ---------------- */
+async function api(path, body){
+  const r = await fetch(API + path, body ? {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  } : {method:'GET'});
+  return r.json();
+}
+
+async function join(){
+  try {
+    const r = await fetch(API + '/api/join', {method:'POST'});
+    const j = await r.json();
+    if (r.status === 409){
+      setNet(false, '房间满员');
+      $('ovTitle').textContent = '房间已满';
+      $('ovText').textContent = '两个位置都有人了。等对方退出（约 25 秒无操作会自动释放）再试。';
+      return;
+    }
+    if (!r.ok) throw new Error('join fail');
+    token = j.token; mySlot = j.slot;
+    joined = true;
+    setNet(true, mySlot === 0 ? '已连接 · 你是 1P' : '已连接 · 你是 2P');
+    $('ovTitle').textContent = mySlot === 0 ? '准备开始' : '已加入';
+    $('ovText').textContent = mySlot === 0
+      ? '点开始进入战场。另一台设备现在打开同一地址，就能两个人在同一局合作。'
+      : '你是 2P，等 1P 开始，或者你也可以直接开始。';
+    $('ovBtn').textContent = '开始游戏';
+    pollLoop();
+    startInput();
+    if (AUTO) setTimeout(() => { if (joined && !running) startGame(); }, 500);
+  } catch (e){
+    joined = false;
+    setNet(false, '连接失败');
+    $('ovTitle').textContent = '连不上服务器';
+    $('ovText').textContent = '确认服务已启动（端口 8790），点下面按钮重试。';
+    $('ovBtn').textContent = '重试';
+  }
+}
+
+async function startGame(){
+  try {
+    const r = await fetch(API + '/api/start', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({token})
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'start fail');
+    running = true;
+    $('ov').classList.add('hide');
+  } catch (e){
+    $('ovText').textContent = '开局失败：' + e.message;
+  }
+}
+
+let polling = false;
+async function pollLoop(){
+  if (polling) return;
+  polling = true;
+  while (joined){
+    try {
+      const r = await fetch(API + '/api/state?token=' + encodeURIComponent(token) + '&since=' + lastTick);
+      const s = await r.json();
+      if (s && typeof s.t === 'number'){
+        if (s.t !== lastTick){
+          lastTick = s.t;
+          prev = cur;
+          cur = s;
+          curAt = performance.now();
+          updateHud();
+          syncStatus(s);
+        }
+        setNet(true, '已连接' + (mySlot === 0 ? ' · 1P' : ' · 2P'));
+      }
+    } catch (e){
+      setNet(false, '连接中断，重试中…');
+      await new Promise(r => setTimeout(r, 700));
+    }
+  }
+  polling = false;
+}
+
+function syncStatus(s){
+  if (s.status === 'waiting'){
+    running = false;
+    $('ov').classList.remove('hide');
+    $('ovTitle').textContent = '准备开始';
+    $('ovText').textContent = '点开始进入战场。' + (s.room.players >= 2 ? '已经有两位玩家，可以合作了。' : '另一台设备打开同一地址即可加入。');
+    $('ovBtn').textContent = '开始游戏';
+  } else if (s.status === 'win'){
+    running = false;
+    $('ov').classList.remove('hide');
+    $('ovTitle').textContent = '守住了';
+    $('ovTitle').style.color = 'var(--p1)';
+    $('ovText').textContent = '敌人全部消灭，得分 ' + s.score + '。';
+    $('ovBtn').textContent = '再来一局';
+  } else if (s.status === 'lose'){
+    running = false;
+    $('ov').classList.remove('hide');
+    $('ovTitle').textContent = '基地失守';
+    $('ovTitle').style.color = 'var(--enemy)';
+    $('ovText').textContent = '基地被打掉了，得分 ' + s.score + '。';
+    $('ovBtn').textContent = '再来一局';
+  } else {
+    $('ov').classList.add('hide');
+    running = true;
+  }
+}
+
+/* ---------------- 输入 ---------------- */
+const KEYMAP = {
+  'w':'u', 'a':'l', 's':'d', 'd':'r',
+  'arrowup':'u', 'arrowleft':'l', 'arrowdown':'d', 'arrowright':'r',
+  ' ':'f'
+};
+
+window.addEventListener('keydown', e => {
+  const k = KEYMAP[e.key.toLowerCase()];
+  if (k){ keys[k] = true; if (e.key === ' ') e.preventDefault(); }
+}, {passive:false});
+window.addEventListener('keyup', e => {
+  const k = KEYMAP[e.key.toLowerCase()];
+  if (k) keys[k] = false;
+});
+
+let inputTimer = null;
+function startInput(){
+  if (inputTimer) return;
+  inputTimer = setInterval(async () => {
+    if (!joined) return;
+    try {
+      await fetch(API + '/api/input', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({token, ...keys})
+      });
+    } catch (e){}
+  }, 50);
+}
+
+/* ---------------- 启动 ---------------- */
+$('ovBtn').addEventListener('click', () => {
+  if (!joined){ join(); return; }
+  if (!running) startGame();
+});
+
+requestAnimationFrame(render);
+if (DEMO){
+  const s = {
+    t: 1, status: 'playing', score: 300, left: 18,
+    base: {x: 6, y: 12, alive: true}, mapver: 1,
+    bricks: [[1,1],[1,2],[1,3],[2,1],[3,2],[3,3],[4,1],[5,3],[5,4],[6,1],[8,1],[8,2],[9,4],[10,3],[11,1],[11,2],[11,3]],
+    steels: [[5,12],[7,12],[4,6],[5,6],[7,5],[7,6]],
+    waters: [[2,8],[2,9],[10,8]],
+    grasses: [[6,6],[6,7],[3,8]],
+    players: [
+      {slot: 0, x: 132, y: 387, dir: 1, alive: true, lives: 3, guard: 0},
+      {slot: 1, x: 257, y: 387, dir: 3, alive: true, lives: 2, guard: 1.0}
+    ],
+    enemies: [
+      {x: 100, y: 3, dir: 2, guard: 0},
+      {x: 200, y: 60, dir: 2, guard: 0.4},
+      {x: 380, y: 130, dir: 0, guard: 0}
+    ],
+    bullets: [
+      {x: 150, y: 350, own: 'p0'},
+      {x: 262, y: 250, own: 'p1'},
+      {x: 105, y: 120, own: 'e'}
+    ],
+    you: 0, room: {players: 2}
+  };
+  joined = true; running = true; token = ''; mySlot = 0;
+  prev = s; cur = s; curAt = performance.now();
+  updateHud();
+  $('ov').classList.add('hide');
+  setNet(true, '演示画面');
+} else {
+  join();
+}
+</script>
+</body>
+</html>

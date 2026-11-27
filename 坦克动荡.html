@@ -1,0 +1,2869 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>坦克动荡 · Tank Trouble</title>
+<style>
+  :root{
+    --bg:#0E0D0B; --floor:#16140F; --line:#5C564A; --line2:#8C8474;
+    --ink:#EDE7DA; --sub:#8E8577; --dim:#5F594E;
+    --p1:#5FD3C4; --p1d:#1E5B54;
+    --p2:#E8734A; --p2d:#7A3320;
+    --ai:#B08CE8; --aid:#4A2E78;
+    --live:#FFD86B;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    min-height:100vh; padding:14px; overflow:hidden;
+    background-image:radial-gradient(circle at 50% 10%, #191612 0%, #0E0D0B 60%);
+  }
+  .wrap{width:min(1000px, 100%); display:flex; flex-direction:column; gap:9px; flex-shrink:0}
+  .bar{display:flex; align-items:center; gap:14px; font-size:12px; color:var(--sub); flex-wrap:wrap}
+  .bar b{color:var(--ink); font-variant-numeric:tabular-nums}
+  .bar .title{font-size:15px; letter-spacing:.09em; color:var(--ink); font-weight:600}
+  .bar .title span{font-size:10px; color:var(--dim); letter-spacing:.18em; margin-left:7px}
+  .ver{font-size:10px; letter-spacing:.08em; color:var(--p1); border:1px solid var(--p1d); border-radius:2px; padding:1px 6px; font-variant-numeric:tabular-nums}
+  .statline{font-size:11.5px; color:var(--sub); letter-spacing:.02em; margin-top:1px; line-height:1.7}
+  .statline b{color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums}
+  .bar .sp{flex:1}
+  .score{display:flex; gap:14px; font-size:13px}
+  .score i{font-style:normal; display:inline-flex; align-items:center; gap:5px}
+  .pip{width:8px;height:8px;border-radius:50%}
+
+  .stage{position:relative; width:100%; aspect-ratio:3/2; border:1px solid #2A2620; border-radius:3px; overflow:hidden; background:var(--floor); box-shadow:0 18px 50px -20px #000 inset}
+  canvas{display:block; width:100%; height:100%; touch-action:none}
+
+  .overlay{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; text-align:center; padding:18px 22px; background:rgba(10,9,8,.9); backdrop-filter:blur(4px); overflow-y:auto}
+  .overlay.hide{display:none}
+  .pauseOv{z-index:6; background:rgba(10,9,8,.70); backdrop-filter:blur(3px)}
+  .pauseCard{display:flex; flex-direction:column; align-items:center; gap:9px; padding:22px 26px; border:1px solid #3A352C; border-radius:3px; background:rgba(15,14,12,.9); box-shadow:0 24px 70px -24px #000}
+  .overlay.pauseOv p{max-width:340px}
+  .pauseHit{position:absolute; top:9px; right:9px; z-index:5; padding:5px 9px; font-family:inherit; font-size:10px; letter-spacing:.14em; color:var(--dim); background:rgba(15,14,12,.78); border:1px solid #3A352C; border-radius:2px; cursor:pointer; transition:.15s}
+  .pauseHit:hover{color:var(--ink); border-color:var(--line2)}
+  .pauseHit.hide{display:none}
+  .overlay h2{font-size:22px; letter-spacing:.14em; font-weight:700}
+  .overlay h2 small{display:block; font-size:10px; letter-spacing:.28em; color:var(--dim); margin-top:7px; font-weight:400}
+  .overlay p{font-size:12px; color:var(--sub); line-height:1.8; max-width:420px}
+  .btns{display:flex; gap:9px; flex-wrap:wrap; justify-content:center; margin-top:3px}
+  .lab{font-size:10.5px; letter-spacing:.18em; color:var(--dim); margin-top:5px}
+  .btn{padding:9px 19px; border:1px solid #4A443A; border-radius:2px; background:#1B1814; color:var(--ink); font-size:12.5px; letter-spacing:.08em; cursor:pointer; transition:.15s; font-family:inherit}
+  .btn:hover{border-color:var(--line2); background:#232019}
+  .btn.pri{border-color:var(--p1); color:var(--p1)}
+  .btn.pri:hover{background:var(--p1); color:#0E0D0B}
+  .keys{display:flex; gap:16px; flex-wrap:wrap; justify-content:center; font-size:11px; color:var(--dim); margin-top:2px}
+  .keys div{display:flex; gap:6px; align-items:center}
+  kbd{background:#1E1B16; border:1px solid #343029; border-radius:2px; padding:1px 5px; font-size:10px; color:var(--sub); font-family:ui-monospace,Menlo,monospace}
+
+  .mini{font-size:11px; padding:5px 13px; border:1px solid #3A352C; border-radius:2px; background:transparent; color:var(--sub); cursor:pointer; font-family:inherit; letter-spacing:.05em}
+  .mini:hover{color:var(--p1); border-color:var(--p1d)}
+
+  .setPanel{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:rgba(10,9,8,.95); backdrop-filter:blur(4px); z-index:5}
+  .setPanel.hide{display:none}
+  .setPanel h3{font-size:14px; letter-spacing:.12em; color:var(--p1); font-weight:600; margin-bottom:2px}
+  .opt{display:flex; align-items:flex-start; gap:10px; width:368px; padding:11px 15px; border:1px solid #332E27; border-radius:3px; background:#16140F; cursor:pointer; text-align:left}
+  .opt.sel{border-color:var(--p1); background:#15201D}
+  .opt b{font-size:12.5px; font-weight:600; min-width:36px; color:var(--ink)}
+  .opt span{font-size:11px; color:var(--sub); line-height:1.6}
+
+  .foot{font-size:11px; color:var(--dim); display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap}
+
+  .nm{color:var(--sub); font-size:11.5px; max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .nameRow{display:flex; gap:8px; align-items:center; justify-content:center}
+  .nameRow input{width:172px; padding:7px 10px; background:#16140F; border:1px solid #3A352C; border-radius:2px; color:var(--ink); font-family:inherit; font-size:12.5px; letter-spacing:.04em; outline:none}
+  .nameRow input::placeholder{color:#5F594E}
+  .nameRow input:focus{border-color:var(--p1)}
+  .mini.sel{color:var(--p1); border-color:var(--p1d); background:#15201D}
+  .lobby{display:flex; flex-direction:column; gap:7px; padding:11px 15px; border:1px solid #332E27; border-radius:3px; background:#15130F; font-size:11.5px; text-align:left; min-width:320px; max-width:420px}
+  .lbRow{display:flex; gap:8px; align-items:center; justify-content:space-between; color:var(--dim)}
+  .lbRow b{color:var(--ink); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:132px}
+  .lbRow code{color:var(--p1); font-family:ui-monospace,Menlo,monospace; font-size:11px; letter-spacing:0}
+  .lbRow span{display:inline-flex; align-items:center; gap:0}
+  .dot{width:6px; height:6px; border-radius:50%; background:#4A443A; display:inline-block; margin-left:7px; margin-right:4px}
+  .dot.on{background:#6BE07C; box-shadow:0 0 7px rgba(107,224,124,.75)}
+  .hide{display:none}
+  @media (max-width:700px){
+    body{overflow:auto; align-items:flex-start; padding:8px}
+    .wrap{width:100%; max-width:100%}
+    .bar{font-size:11px; gap:8px}
+    .bar .title{font-size:13px}
+    .bar .title span{display:none}
+    .bar .score{font-size:11px; gap:8px}
+    .stage{aspect-ratio:auto; height:min(78vh, 620px)}
+    .overlay{justify-content:flex-start; padding:12px 10px}
+    .overlay h2{font-size:17px}
+    .overlay p{font-size:11px; line-height:1.65}
+    .btns{gap:6px}
+    .btn{padding:8px 10px; font-size:11.5px}
+    .mini{padding:5px 8px; font-size:10.5px}
+    .nameRow{flex-wrap:wrap}
+    .nameRow input{width:148px}
+    .opt{width:min(368px, 100%)}
+    .keys{font-size:10px; gap:8px}
+    .statline{font-size:10.5px}
+    .foot{font-size:10px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="title">坦克动荡<span>TANK TROUBLE</span></div>
+    <div class="ver" id="verTxt">v9.2</div>
+    <div class="sp"></div>
+    <div class="score">
+      <i><span class="pip" style="background:var(--p1)"></span><span class="nm" id="n1">P1</span><b id="s1">0</b></i>
+      <i><span class="pip" id="p2pip" style="background:var(--ai)"></span><span class="nm" id="n2">P2</span><b id="s2">0</b></i>
+    </div>
+    <div style="color:var(--dim)" id="stateTxt">待开局</div>
+  </div>
+
+  <div class="stage">
+    <button class="pauseHit hide" id="pauseBtn" title="暂停 / 继续（Esc）">暂停 Esc</button>
+    <canvas id="cv" width="960" height="640"></canvas>
+    <div class="overlay" id="ov">
+      <h2 id="ovT">坦克动荡<small>TANK TROUBLE · LAN · v9.2</small></h2>
+      <p id="ovP">炮弹撞墙会反弹，最多五次——打不死对方，很可能弹回来打死自己。<br>场上会刷技能：三连发、穿墙弹、护盾、加速、快装、弹跳，撞上去就吃到。<br>W/S 前后，A/D 转向，<b>J</b> 开火；<b>每死一次换一张新迷宫</b>，双方复位到对角。<br><span style="color:var(--p1)">局域网：A 台建房，B 台照着房主给的地址打开，两边都是 WASD + J。</span><br><span style="color:var(--dim)">手机：左半屏拖动摇杆走路，右半屏按住开火。</span></p>
+      <div class="statline" id="statTxt"></div>
+      <div class="lab" id="labAI">人机对战</div>
+      <div class="btns" id="modeBtns">
+        <button class="btn pri" data-mode="ai-hard">困难 · 会算反弹</button>
+        <button class="btn" data-mode="ai-normal">普通 · 标准</button>
+        <button class="btn" data-mode="ai-easy">简单 · 新手</button>
+      </div>
+      <div class="lab" id="labPvP">真人对战</div>
+      <div class="btns" id="pvpBtns">
+        <button class="btn" data-mode="pvp">本地同屏</button>
+        <button class="btn" id="netHostBtn">局域网 · 建房</button>
+        <button class="btn" id="netGuestBtn">局域网 · 加入</button>
+      </div>
+      <div class="lab" id="labRule">玩法</div>
+      <div class="btns" id="ruleBtns">
+        <button class="mini sel" data-rule="classic">经典 · 5 杀</button>
+        <button class="mini" data-rule="time">限时 60 秒</button>
+        <button class="mini" data-rule="party">技能狂欢</button>
+        <button class="mini" data-rule="sudden">一命制</button>
+      </div>
+      <div class="nameRow" id="nameRow">
+        <input id="nameInp" maxlength="12" placeholder="你的昵称，联机时对面能看到">
+        <button class="mini" id="nameRnd">随机取个 ID</button>
+      </div>
+      <div class="lobby hide" id="lobby"></div>
+      <div class="keys">
+        <div id="keyHint"><kbd>W</kbd><kbd>S</kbd> 进退 <kbd>A</kbd><kbd>D</kbd> 转向 <kbd>J</kbd> 开火</div>
+        <div style="color:var(--p2)"><kbd>↑</kbd><kbd>↓</kbd> 进退 <kbd>←</kbd><kbd>→</kbd> 转向 <kbd>Enter</kbd> 开火（2P）</div>
+      </div>
+      <button class="mini" id="setBtn">操作设置</button>
+
+      <div class="setPanel hide" id="setPanel">
+        <h3>操作设置</h3>
+        <div class="opt" data-inp="key">
+          <b>键盘</b><span>W/S 前进后退 · A/D 转向 · <b style="color:var(--p1)">J</b> 发射<br>局域网两台电脑各自都是这一套</span>
+        </div>
+        <div class="opt" data-inp="mouse">
+          <b>鼠标</b><span>鼠标左右转向 · <b style="color:var(--p1)">右键</b>发射（左键同效）· W/S 前后</span>
+        </div>
+        <div class="opt sel" id="sndOpt">
+          <b>音效</b><span id="sndTxt">开 · 开炮 / 撞墙 / 吃道具都有提示</span>
+        </div>
+        <button class="mini" id="statReset" style="width:min(368px,100%)">清空生涯战绩</button>
+        <button class="btn pri" id="setDone" style="margin-top:4px">完成</button>
+      </div>
+    </div>
+
+    <div class="overlay pauseOv hide" id="pauseOv">
+      <div class="pauseCard">
+      <h2>已暂停<small>ESC 继续</small></h2>
+      <p>画面、计时、弹道都冻结。联机由房主暂停并同步给客机。</p>
+      <div class="btns">
+        <button class="btn pri" id="pResume">继续</button>
+        <button class="btn" id="pMenu">回菜单</button>
+      </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>先拿 5 杀获胜 · <kbd>R</kbd> 重开 · <kbd>Esc</kbd> 暂停</span>
+    <span id="tipTxt">每死一次换新迷宫</span>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ==================== 常量 ==================== */
+const CV = document.getElementById('cv');
+const ctx = CV.getContext('2d');
+const MODE_HTML = document.getElementById('modeBtns').innerHTML;   // 菜单原始按钮，结算后原样还原
+const W = 960, H = 640;
+const CELL = 40, COLS = W / CELL, ROWS = H / CELL;
+const WALL_T = 10;            // 墙线厚度
+const TANK_R = 18;
+const SPEED = 1.62;           // px / 60fps 帧
+const REVERSE = 1.02;
+const TURN = 0.052;           // rad / 帧
+const BULLET_SPEED = 5.5;
+const BULLET_LIFE = 3.3;      // 秒
+const MAX_BOUNCE = 5;
+const FIRE_CD = 0.42;         // 秒
+const TRAIL_T = 0.09;         // 残影存活秒数
+const STEP = 1 / 60;
+const WIN_SCORE = 5;
+const SPAWN_ANG = -Math.PI / 2;   // 开局与重生，炮口一律朝上
+const TIME_LIMIT = 60;            // 限时赛秒数
+const VERSION = 'v9.2';
+let SND_OFF = false;              // 音效总开关（操作设置里可关，社区反馈「动静太吵」）
+
+/* ==================== 玩法（rules） ==================== */
+const RULES = {
+  classic: { name: '经典',      desc: '先拿 5 杀获胜' },
+  time:    { name: '限时 60 秒', desc: '时间到，比谁杀得多' },
+  party:   { name: '技能狂欢',   desc: '道具三倍刷新，满地技能' },
+  sudden:  { name: '一命制',     desc: '被打死一次，这一局就结束' }
+};
+let rules = 'classic';
+const RULE_KEY = 'tt_rules_v1';
+try { const r0 = localStorage.getItem(RULE_KEY); if (r0 && RULES[r0]) rules = r0; } catch (e) {}
+function saveRules() { try { localStorage.setItem(RULE_KEY, rules); } catch (e) {} }
+
+/* ==================== 状态 ==================== */
+let walls = [];               // {x,y,w,h}
+let tanks = [];
+let bullets = [];
+let particles = [];
+let score = [0, 0];           // [p1, p2/ai]
+let mode = null;              // 'ai-easy' | 'ai-normal' | 'ai-hard' | 'pvp' | 'net'
+let running = false, paused = false;
+let aiLevel = 'normal';
+let roundTimer = 0;
+let duel = null;                      // 击杀后的判定窗口：{ victim, credit, byP1, traded, t }
+let roundDeathAng = [null, null];     // 死者的炮口角度，换图后沿用
+
+/* ---- 生涯战绩（本机存档，不上传） ---- */
+const STATS_KEY = 'tt_stats_v1';
+let stats = { kills: 0, deaths: 0, suicides: 0, wins: 0, losses: 0, ties: 0, streak: 0, best: 0 };
+try { Object.assign(stats, JSON.parse(localStorage.getItem(STATS_KEY) || '{}')); } catch (e) {}
+let matchStats = { kills: 0, deaths: 0, suicides: 0 };
+function saveStats() { try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (e) {} }
+
+// ---------------- 局域网状态 ----------------
+const ZERO_KEYS = { up: false, down: false, left: false, right: false, fire: false };
+let netRole = null;          // null | 'host' | 'guest'
+let netToken = null;
+let netES = null;
+let netName = '';            // 自己的昵称（ID）
+let netNames = ['', ''];     // [slot0, slot1] 昵称
+let netOn = [false, false];  // 对面的在线状态
+let netAddrs = [];           // 房主的局域网地址
+let netLobbyOpen = false;
+let netPhase = null;         // null | 'lobby'（等人）| 'ready'（都到了，等确认）| 'playing' | 'end'
+let netReadyShown = false;
+let netRemote = Object.assign({}, ZERO_KEYS);
+let netFrame = 0;
+let netLastState = null;
+let lastSentFrame = -1;
+let lastInputFrame = -1;
+let netSnap = false;         // 客机：收到新房地图后，下一帧状态直接吸附
+
+/* ==================== 音效 ==================== */
+let AC = null;
+function ac() {
+  if (AC === null) {
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { AC = false; }
+  }
+  return AC || null;
+}
+function beep(freq, dur, type, vol, delay) {
+  if (SND_OFF) return;
+  const a = ac(); if (!a) return;
+  if (a.state === 'suspended') a.resume();
+  const t0 = a.currentTime + (delay || 0);
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(vol || 0.05, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(a.destination);
+  o.start(t0); o.stop(t0 + dur + 0.01);
+}
+function sfxFire() { beep(300, 0.08, 'square', 0.045); }
+function sfxHit() { beep(110, 0.26, 'sawtooth', 0.06); beep(70, 0.3, 'triangle', 0.05, 0.05); }
+function sfxPick() { beep(620, 0.07, 'triangle', 0.05); beep(920, 0.09, 'triangle', 0.05, 0.07); }
+let _lastBounce = 0;
+function sfxBounce() {
+  const now = performance.now();
+  if (now - _lastBounce < 45) return;   // 满屏弹跳时别糊成一片噪音
+  _lastBounce = now;
+  beep(520, 0.04, 'square', 0.02);
+}
+
+/* ==================== 工具 ==================== */
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const rand = (a, b) => a + Math.random() * (b - a);
+const dist2 = (ax, ay, bx, by) => (ax - bx) ** 2 + (ay - by) ** 2;
+
+/* ==================== 迷宫 ==================== */
+function buildMaze() {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    walls = [];
+    // 外边框
+    walls.push({ x: 0, y: 0, w: W, h: WALL_T });
+    walls.push({ x: 0, y: H - WALL_T, w: W, h: WALL_T });
+    walls.push({ x: 0, y: 0, w: WALL_T, h: H });
+    walls.push({ x: W - WALL_T, y: 0, w: WALL_T, h: H });
+
+    const occupied = new Set();
+
+    // 随机墙段：长段构成走廊式迷宫
+    const segs = 13 + Math.floor(Math.random() * 6);
+    for (let i = 0; i < segs; i++) {
+      const horiz = Math.random() < 0.5;
+      const len = (3 + Math.floor(Math.random() * 4)) * CELL;   // 120~240
+      let gx, gy;
+      if (horiz) {
+        gx = 1 + Math.floor(Math.random() * (COLS - Math.ceil(len / CELL) - 1));
+        gy = 1 + Math.floor(Math.random() * (ROWS - 1));
+      } else {
+        gx = 1 + Math.floor(Math.random() * (COLS - 1));
+        gy = 1 + Math.floor(Math.random() * (ROWS - Math.ceil(len / CELL) - 1));
+      }
+      const key = horiz ? `h${gx},${gy}` : `v${gx},${gy}`;
+      if (occupied.has(key)) continue;
+      occupied.add(key);
+
+      if (horiz) {
+        walls.push({ x: gx * CELL, y: gy * CELL, w: len, h: WALL_T });
+      } else {
+        walls.push({ x: gx * CELL, y: gy * CELL, w: WALL_T, h: len });
+      }
+    }
+
+    // 出生点
+    const s1 = { x: CELL * 3, y: H - CELL * 3 };
+    const s2 = { x: W - CELL * 3, y: CELL * 3 };
+    if (!blockedAt(s1.x, s1.y) && !blockedAt(s2.x, s2.y) && pathExists(s1, s2)
+        && spawnOpen(s1) && spawnOpen(s2)
+        && !hasLineOfSight(s1.x, s1.y, s2.x, s2.y)) {
+      return { s1, s2 };
+    }
+  }
+  return { s1: { x: CELL * 2, y: H - CELL * 2 }, s2: { x: W - CELL * 2, y: CELL * 2 } };
+}
+
+// 出生点要有退路：周围三个方向上要留出 90px 的空地，避免一复活就顶在墙角
+function spawnOpen(p) {
+  let free = 0;
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    if (!circleHitsWall(p.x + Math.cos(a) * 90, p.y + Math.sin(a) * 90, TANK_R + 2)) free++;
+  }
+  return free >= 3;
+}
+
+function circleHitsWall(x, y, r) {
+  for (const w of walls) {
+    const nx = clamp(x, w.x, w.x + w.w);
+    const ny = clamp(y, w.y, w.y + w.h);
+    if (dist2(x, y, nx, ny) < r * r) return true;
+  }
+  return false;
+}
+
+function blockedAt(x, y) { return circleHitsWall(x, y, TANK_R + 4); }
+
+// 简易网格 BFS 连通性（用 20px 精度的采样格子）
+function pathExists(a, b) {
+  const G = 20;
+  const gw = Math.ceil(W / G), gh = Math.ceil(H / G);
+  const seen = new Uint8Array(gw * gh);
+  const sx = Math.floor(a.x / G), sy = Math.floor(a.y / G);
+  const tx = Math.floor(b.x / G), ty = Math.floor(b.y / G);
+  const q = [[sx, sy]];
+  seen[sy * gw + sx] = 1;
+  while (q.length) {
+    const [cx, cy] = q.shift();
+    if (cx === tx && cy === ty) return true;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+      if (seen[ny * gw + nx]) continue;
+      if (circleHitsWall(nx * G + G / 2, ny * G + G / 2, TANK_R)) continue;
+      seen[ny * gw + nx] = 1;
+      q.push([nx, ny]);
+    }
+  }
+  return false;
+}
+
+/* ==================== 技能 ==================== */
+const SKILLS = {
+  triple: { name: '三连发', short: '三', dur: 7,  color: '#FFB865' },
+  pierce: { name: '穿墙弹', short: '穿', dur: 8,  color: '#7FE3FF' },
+  shield: { name: '护盾',   short: '盾', dur: 5,  color: '#9CE37F' },
+  speed:  { name: '加速',   short: '速', dur: 7,  color: '#FFE37F' },
+  rapid:  { name: '快装',   short: '快', dur: 8,  color: '#FF8FB8' },
+  bounce: { name: '弹跳',   short: '弹', dur: 9,  color: '#C9A0FF' }
+};
+const SKILL_KEYS = Object.keys(SKILLS);
+const ITEM_R = 13, ITEM_MAX = 3, ITEM_RESPAWN = 5;
+let items = [];
+let itemTimer = 3;
+
+// 玩法决定道具密度：技能狂欢三倍
+function itemCfg() {
+  return rules === 'party' ? { max: 6, respawn: 1.4 } : { max: ITEM_MAX, respawn: ITEM_RESPAWN };
+}
+
+/* ==================== 坦克 ==================== */
+class Tank {
+  constructor(x, y, color, dark, isAI, level) {
+    this.x = x; this.y = y;
+    this.angle = SPAWN_ANG;
+    this.color = color; this.dark = dark;
+    this.isAI = !!isAI;
+    this.level = level || 'normal';
+    this.alive = true;
+    this.cd = 0;
+    this.spawnGuard = 1.2;
+    this.trail = [];
+    this.aiTimer = 0;
+    this.aiTarget = { analog: true, turn: 0, thr: 0, fire: 0 };
+    this._turn = 0; this._thr = 0;   // AI 转向/油门的平滑状态
+    this._evadeT = 0; this._holdT = 0; // 躲弹 / 脱困动作的承诺计时
+    this.r = TANK_R;
+    this.sk = {};               // 技能剩余秒数
+    this.velX = 0; this.velY = 0; // 估算速度，AI 用来打提前量
+  }
+}
+
+/* ==================== 子弹 ==================== */
+class Bullet {
+  constructor(x, y, ang, owner) {
+    this.x = x; this.y = y;
+    this.vx = Math.cos(ang) * BULLET_SPEED;
+    this.vy = Math.sin(ang) * BULLET_SPEED;
+    this.owner = owner;       // tank 引用
+    this.bounces = 0;
+    this.maxB = MAX_BOUNCE;
+    this.pierce = 0;          // >0 时穿墙
+    this.age = 0;             // 存活秒数
+    this.life = BULLET_LIFE;
+    this.dead = false;
+    this.trail = [];
+  }
+}
+
+/* ==================== 开局 ==================== */
+function setup(m) {
+  mode = m;
+  aiLevel = m === 'ai-easy' ? 'easy' : m === 'ai-hard' ? 'hard' : 'normal';
+  const sp = buildMaze();
+  bullets = []; particles = []; tanks = []; items = []; itemTimer = rules === 'party' ? 1 : 2;
+
+  const p1 = new Tank(sp.s1.x, sp.s1.y, '#5FD3C4', '#1E5B54', false);
+  p1.angle = SPAWN_ANG;
+  p1.ctl = 'key1';
+  tanks.push(p1);
+
+  if (m === 'pvp') {
+    const p2 = new Tank(sp.s2.x, sp.s2.y, '#E8734A', '#7A3320', false);
+    p2.angle = SPAWN_ANG;
+    p2.ctl = 'key2';
+    tanks.push(p2);
+  } else {
+    const ai = new Tank(sp.s2.x, sp.s2.y, '#B08CE8', '#4A2E78', true, aiLevel);
+    ai.angle = SPAWN_ANG;
+    ai.ctl = 'ai';
+    tanks.push(ai);
+  }
+
+  const pip2 = document.getElementById('p2pip');
+  if (pip2) pip2.style.background = m === 'pvp' ? '#E8734A' : '#B08CE8';
+
+  running = true; paused = false;
+  setPauseUI(false);
+  roundTimer = 0;
+  duel = null;
+  roundDeathAng = [null, null];
+  matchStats = { kills: 0, deaths: 0, suicides: 0 };
+  document.getElementById('ov').classList.add('hide');
+  document.getElementById('lobby').classList.add('hide');
+  setState('对局中');
+  updateScore();
+  if (rules !== 'classic') setTip('玩法：' + RULES[rules].desc);
+}
+
+/* ==================== 输入 ==================== */
+const keys = Object.create(null);
+addEventListener('keydown', e => {
+  const k = (e.key || '').toLowerCase();
+  keys[k] = true;
+  if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'enter'].includes(k)) e.preventDefault();
+  if (k === 'r' && mode && !netRole) setup(mode);   // 联机时不能单方面重开，会不同步
+  // Esc 暂停：用 e.code 兜住各种键盘布局，捕获阶段先吃掉，避免被页面其它控件截走
+  if ((k === 'escape' || e.code === 'Escape') && !e.repeat) {
+    e.preventDefault();
+    if (running) togglePause();
+  }
+}, { passive: false, capture: true });
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+// 失焦时清空按键，避免 keyup 丢失导致坦克一直往前跑
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseFire = false; mouseTurn = 0; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { for (const k in keys) keys[k] = false; mouseFire = false; mouseTurn = 0; }
+});
+
+/* ---- 输入设置：键盘 / 鼠标 两套，可在菜单「操作设置」里切换 ---- */
+const PREF_KEY = 'tt_pref_v1';
+let pref = { input: 'key', sound: true };
+try { Object.assign(pref, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) {}
+if (pref.sound === undefined) pref.sound = true;
+SND_OFF = pref.sound === false;
+function savePref() {
+  SND_OFF = pref.sound === false;
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(pref)); } catch (e) {}
+}
+
+const MOUSE_SENS = 0.0038;    // 鼠标每平移 1px 转多少弧度
+let mouseFire = false;        // 一次单击的发射请求，本帧消费后清掉
+let mouseTurn = 0;            // 累积的水平位移，每帧消费
+let lastMX = null;
+
+CV.addEventListener('mousemove', e => {
+  if (pref.input !== 'mouse') { lastMX = e.clientX; return; }
+  if (lastMX !== null) mouseTurn += (e.clientX - lastMX) * MOUSE_SENS;
+  lastMX = e.clientX;
+});
+CV.addEventListener('mouseenter', e => { lastMX = e.clientX; });
+CV.addEventListener('mouseleave', () => { lastMX = null; mouseFire = false; });
+CV.addEventListener('mousedown', e => {
+  if (pref.input !== 'mouse') return;
+  mouseFire = true;
+  e.preventDefault();
+});
+CV.addEventListener('contextmenu', e => e.preventDefault());
+/* ---- 触屏：双摇杆（左走右打），解决单指「又要转向又要开火」的断触 ---- */
+let touchMode = false;
+let stickL = null, stickR = null;     // {id,x0,y0,x,y}
+let touchFwd = 0;                     // -1..1，前后
+let touchTurn = 0;                    // 累积的转向量，每帧消费
+let touchFireHeld = false;
+const TOUCH_SENS = 0.0055;            // 每 px 横向拖动转多少弧度
+const STICK_R = 62;
+
+function cvPos(tc) {
+  const r = CV.getBoundingClientRect();
+  return {
+    x: (tc.clientX - r.left) / r.width * W,
+    y: (tc.clientY - r.top) / r.height * H,
+    half: tc.clientX < r.left + r.width / 2
+  };
+}
+
+CV.addEventListener('touchstart', e => {
+  touchMode = true;
+  for (const tc of e.changedTouches) {
+    const p = cvPos(tc);
+    if (p.half) {
+      if (!stickL) stickL = { id: tc.identifier, x0: p.x, y0: p.y, x: p.x, y: p.y };
+    } else {
+      if (!stickR) stickR = { id: tc.identifier, x0: p.x, y0: p.y, x: p.x, y: p.y };
+      touchFireHeld = true;
+      mouseFire = true;
+    }
+  }
+  e.preventDefault();
+}, { passive: false });
+
+CV.addEventListener('touchmove', e => {
+  for (const tc of e.changedTouches) {
+    const p = cvPos(tc);
+    const s = (stickL && stickL.id === tc.identifier) ? stickL
+      : (stickR && stickR.id === tc.identifier) ? stickR : null;
+    if (!s) continue;
+    const dx = p.x - s.x, dy = p.y - s.y;
+    s.x = p.x; s.y = p.y;
+    touchTurn += dx * TOUCH_SENS;
+    if (s === stickL) {
+      touchFwd = clamp((p.y - s.y0) / STICK_R, -1, 1);
+    }
+  }
+  e.preventDefault();
+}, { passive: false });
+
+function endTouch(e) {
+  for (const tc of e.changedTouches) {
+    if (stickL && stickL.id === tc.identifier) { stickL = null; touchFwd = 0; }
+    if (stickR && stickR.id === tc.identifier) { stickR = null; touchFireHeld = false; }
+  }
+}
+CV.addEventListener('touchend', endTouch);
+CV.addEventListener('touchcancel', endTouch);
+
+function readInput(slot) {
+  if (slot === 0) {
+    return {
+      up: !!keys['w'] || (touchMode && touchFwd > 0.22),
+      down: !!keys['s'] || (touchMode && touchFwd < -0.22),
+      left: !!keys['a'],
+      right: !!keys['d'],
+      fire: !!keys['j'] || touchFireHeld || (pref.input === 'mouse' && mouseFire)
+    };
+  }
+  return {
+    up: !!keys['arrowup'], down: !!keys['arrowdown'],
+    left: !!keys['arrowleft'], right: !!keys['arrowright'], fire: !!keys['enter']
+  };
+}
+
+function inputFor(t) {
+  if (t.ctl === 'ai') return t.aiTarget;
+  if (t.ctl === 'key2') return readInput(1);
+  if (t.ctl === 'net') return netRemote;
+  if (t.ctl === 'remote') return ZERO_KEYS;
+  return readInput(0);
+}
+
+const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+
+/* ==================== 物理：坦克移动 ==================== */
+function moveTank(t, inp, dt) {
+  // 转向：键盘左右（困难档 AI 转得更快）
+  const turnMul = (t.isAI && t.level === 'hard') ? 1.12 : (t.isAI && t.level === 'easy') ? 0.86 : 1;
+  // 玩家是开关量，AI 用 -1..1 的模拟量，再做一层平滑，避免每 0.07s 在左/右之间硬切
+  let turnCmd, thrCmd;
+  if (inp && inp.analog) {
+    turnCmd = clamp(inp.turn || 0, -1, 1);
+    thrCmd = clamp(inp.thr || 0, -1, 1);
+  } else {
+    turnCmd = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    thrCmd = (inp.up ? 1 : 0) - (inp.down ? 1 : 0);
+  }
+  if (t.isAI) {
+    if (t._turn === undefined) { t._turn = turnCmd; t._thr = thrCmd; }
+    const k = Math.min(1, dt * 6.5);
+    t._turn += (turnCmd - t._turn) * k;
+    t._thr += (thrCmd - t._thr) * k;
+    if (Math.abs(t._thr) < 0.06) t._thr = 0;
+    turnCmd = t._turn; thrCmd = t._thr;
+  }
+  t.angle += TURN * turnCmd * turnMul * dt * 60;
+
+  // 刚被墙角卡住：短暂自动倒车脱困（社区最大的吐槽就是「角一碰墙就钉死」）
+  if (t._back > 0) {
+    t._back -= dt;
+    const bs = -REVERSE * 1.1 * dt * 60;
+    const bx = t.x + Math.cos(t.angle) * bs, by = t.y + Math.sin(t.angle) * bs;
+    if (!circleHitsWall(bx, by, t.r)) { t.x = bx; t.y = by; }
+    else t.angle += 0.018 * (t._backDir || 1) * dt * 60;
+    t.x = clamp(t.x, t.r, W - t.r);
+    t.y = clamp(t.y, t.r, H - t.r);
+    return;
+  }
+
+  // 前进/后退
+  const mul = ((t.sk && t.sk.speed > 0) ? 1.5 : 1) * (t.isAI && t.level === 'hard' ? 1.22 : 1);
+  let sp = 0;
+  if (thrCmd > 0) sp = SPEED * thrCmd * mul * dt * 60;
+  else if (thrCmd < 0) sp = REVERSE * thrCmd * mul * dt * 60;
+  if (Math.abs(sp) < 0.001) { t._stuck = 0; return; }
+
+  const ox = t.x, oy = t.y;
+  const nx = t.x + Math.cos(t.angle) * sp;
+  const ny = t.y + Math.sin(t.angle) * sp;
+
+  // 分轴推进，撞墙时沿切线滑动
+  const okX = !circleHitsWall(nx, t.y, t.r);
+  const okY = !circleHitsWall(t.x, ny, t.r);
+  if (okX) t.x = nx;
+  if (okY) t.y = ny;
+
+  // 两轴同时被挡（正对墙角）：往左右切线方向蹭一步，别原地锁死
+  if (!okX && !okY) {
+    for (const sgn of [1, -1]) {
+      const ta = t.angle + sgn * Math.PI / 2;
+      const tx = t.x + Math.cos(ta) * Math.abs(sp) * 0.9;
+      const ty = t.y + Math.sin(ta) * Math.abs(sp) * 0.9;
+      if (!circleHitsWall(tx, ty, t.r)) { t.x = tx; t.y = ty; break; }
+    }
+  }
+
+  // AI 走廊自动找中线：贴墙跑会不断蹭墙，连续横向修正比事后脱困顺滑
+  if (t.isAI && thrCmd > 0.05) {
+    const perp = t.angle + Math.PI / 2;
+    const room = sgn => {
+      for (let d = 2; d <= 14; d += 2) {
+        if (circleHitsWall(t.x + Math.cos(perp) * d * sgn, t.y + Math.sin(perp) * d * sgn, t.r + 1)) return d - 1;
+      }
+      return 99;
+    };
+    const L = room(-1), R = room(1);
+    let step = 0;
+    if (L < 16 && R < 16) step = clamp((R - L) * 0.10, -0.22, 0.22);  // 两边都近：慢慢回中线
+    else if (L < 8) step = 0.18;                                      // 只贴左边：往右让
+    else if (R < 8) step = -0.18;
+    if (Math.abs(step) > 0.02) {
+      const cx = t.x + Math.cos(perp) * step, cy = t.y + Math.sin(perp) * step;
+      if (!circleHitsWall(cx, cy, t.r + 0.5)) { t.x = cx; t.y = cy; }
+    }
+  }
+
+  // 兜底：万一卡进墙里，推出
+  if (circleHitsWall(t.x, t.y, t.r)) pushOut(t);
+  t.x = clamp(t.x, t.r, W - t.r);
+  t.y = clamp(t.y, t.r, H - t.r);
+
+  // AI 要「真顶死」才脱困，玩家保持原来的宽松阈值（贴墙蹭动也能自救）
+  const pinThr = t.isAI ? 0.45 : 0.18;
+  const pinDist = t.isAI ? 0.02 : 0.36;
+  const pinTime = t.isAI ? 0.55 : 0.42;
+  if (Math.abs(thrCmd) > pinThr && dist2(ox, oy, t.x, t.y) < pinDist) {
+    t._stuck = (t._stuck || 0) + dt;
+    if (t._stuck > pinTime) unstick(t);
+  } else {
+    t._stuck = 0;
+  }
+}
+
+// 就近脱困：只在 12px 内找空位，绝不瞬移穿墙，也不把车甩到地图另一头
+function unstick(t) {
+  t._stuck = 0;
+  if (circleHitsWall(t.x, t.y, t.r)) { pushOut(t); }
+  // AI 不瞬移：只倒车 + 朝空的一侧转，瞬移 12px 看起来就是「抽搐」
+  if (t.isAI) {
+    const look = t.r + 10;
+    const L = !circleHitsWall(t.x + Math.cos(t.angle - 0.9) * look, t.y + Math.sin(t.angle - 0.9) * look, t.r + 1);
+    const R = !circleHitsWall(t.x + Math.cos(t.angle + 0.9) * look, t.y + Math.sin(t.angle + 0.9) * look, t.r + 1);
+    t._back = 0.3;
+    t._backDir = L && !R ? -1 : 1;
+    return;
+  }
+  for (let d = 2; d <= 12; d += 2) {
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8;
+      const x = t.x + Math.cos(a) * d, y = t.y + Math.sin(a) * d;
+      if (!circleHitsWall(x, y, t.r + 2)) {
+        t.x = clamp(x, t.r, W - t.r);
+        t.y = clamp(y, t.r, H - t.r);
+        t._back = 0.2;
+        t._backDir = Math.cos(a - t.angle) < 0 ? -1 : 1;
+        return;
+      }
+    }
+  }
+  t._back = 0.24;
+  t._backDir = Math.random() < 0.5 ? 1 : -1;
+}
+
+function pushOut(t) {
+  for (let iter = 0; iter < 6; iter++) {
+    let moved = false;
+    for (const w of walls) {
+      const nx = clamp(t.x, w.x, w.x + w.w);
+      const ny = clamp(t.y, w.y, w.y + w.h);
+      const dx = t.x - nx, dy = t.y - ny;
+      const d = Math.hypot(dx, dy);
+      if (d < t.r) {
+        if (d > 0.001) {
+          t.x = nx + dx / d * t.r;
+          t.y = ny + dy / d * t.r;
+        } else {
+          t.y = w.y - t.r - 0.5;
+        }
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+}
+
+/* ==================== 射击 ==================== */
+function fire(t) {
+  if (!t.alive || t.cd > 0 || t.spawnGuard > 0) return;
+  const sk = t.sk || {};
+  const rapid = sk.rapid > 0;
+  const spread = sk.triple > 0 ? [-0.11, 0, 0.11] : [0];
+  t.cd = rapid ? 0.15 : (t.isAI ? (t.level === 'hard' ? 0.30 : t.level === 'easy' ? 0.72 : 0.45) : FIRE_CD);
+  // 简单档 AI 允许手抖：不是百发百中，也不会像开挂
+  const aiNoise = (t.isAI && t.level === 'easy') ? rand(-0.085, 0.085) : 0;
+
+  for (const off of spread) {
+    const ang = t.angle + off + aiNoise;
+    const x = t.x + Math.cos(ang) * (TANK_R + 6);
+    const y = t.y + Math.sin(ang) * (TANK_R + 6);
+    const b = new Bullet(x, y, ang, t);
+    if (sk.pierce > 0) b.pierce = sk.pierce;
+    if (sk.bounce > 0) b.maxB = MAX_BOUNCE + 5;
+    bullets.push(b);
+    particles.push({ x, y, vx: Math.cos(ang) * 2, vy: Math.sin(ang) * 2, life: 0.22, max: 0.22, c: '#FFD86B' });
+  }
+
+  sfxFire();
+  // 后坐力
+  t.x -= Math.cos(t.angle) * 1.4;
+  t.y -= Math.sin(t.angle) * 1.4;
+  if (circleHitsWall(t.x, t.y, t.r)) pushOut(t);
+}
+
+/* ==================== 子弹更新 ==================== */
+function updateBullet(b, dt) {
+  if (b.dead) return;
+  b.life -= dt;
+  b.age += dt;
+  if (b.life <= 0) { b.dead = true; return; }
+
+  const total = BULLET_SPEED * dt * 60;
+  const steps = 5;
+  const stepLen = total / steps;
+
+  b.trail.push({ x: b.x, y: b.y, t: TRAIL_T });
+  if (b.trail.length > 5) b.trail.shift();
+
+  for (let i = 0; i < steps; i++) {
+    const nx = b.x + b.vx / BULLET_SPEED * stepLen;
+    const ny = b.y + b.vy / BULLET_SPEED * stepLen;
+
+    // 墙碰撞：找穿透的法线
+    let hit = false, normal = null;
+    for (const w of walls) {
+      if (nx > w.x - 1 && nx < w.x + w.w + 1 && ny > w.y - 1 && ny < w.y + w.h + 1) {
+        // 判断从哪边进入
+        if (b.y <= w.y || b.y >= w.y + w.h) { normal = { x: 0, y: b.y <= w.y ? -1 : 1 }; }
+        else { normal = { x: b.x <= w.x ? -1 : 1, y: 0 }; }
+        hit = true;
+        break;
+      }
+    }
+
+    if (hit && normal) {
+      if (b.pierce > 0) {
+        // 穿墙弹：不反射，直接穿过去
+        b.x = nx; b.y = ny;
+        for (const t of tanks) {
+          if (!t.alive || t.spawnGuard > 0) continue;
+          if (t === b.owner && b.age < 0.12) continue;   // 刚出膛的宽限
+          if (dist2(b.x, b.y, t.x, t.y) < (t.r + 3) ** 2) {
+            if (t.sk && t.sk.shield > 0) {
+              t.sk.shield = 0; spark(b.x, b.y, 14, SKILLS.shield.color, 0.7);
+            } else { killTank(t, b.owner); }
+            b.dead = true;
+            return;
+          }
+        }
+        continue;
+      }
+      b.bounces++;
+      if (b.bounces > b.maxB) { b.dead = true; spark(b.x, b.y, 5, '#8C8474', 0.5); return; }
+      // 反射
+      if (normal.x !== 0) { b.vx = Math.abs(b.vx) * normal.x; b.x = b.x + normal.x * 1.5; }
+      else { b.vy = Math.abs(b.vy) * normal.y; b.y = b.y + normal.y * 1.5; }
+      spark(b.x, b.y, 3, '#B8AE96', 0.4);
+      sfxBounce();
+      // 反射后不再前进这一步
+      continue;
+    }
+
+    b.x = nx; b.y = ny;
+
+    // 出界
+    if (b.x < 0 || b.y < 0 || b.x > W || b.y > H) { b.dead = true; return; }
+
+    // 打坦克
+    for (const t of tanks) {
+      if (!t.alive || t.spawnGuard > 0) continue;
+      if (t === b.owner && b.age < 0.12) continue;   // 刚出膛的宽限
+      if (dist2(b.x, b.y, t.x, t.y) < (t.r + 3) ** 2) {
+        if (t.sk && t.sk.shield > 0) {
+          t.sk.shield = 0;
+          spark(b.x, b.y, 14, SKILLS.shield.color, 0.7);
+        } else {
+          killTank(t, b.owner);
+        }
+        b.dead = true;
+        return;
+      }
+    }
+  }
+}
+
+function killTank(t, killer) {
+  if (!t.alive) return;
+  const deathAng = t.angle;    // 死时炮口朝向，复活沿用
+  t.alive = false;
+  sfxHit();
+  spark(t.x, t.y, 26, t.color, 1.3);
+  spark(t.x, t.y, 16, '#FFD86B', 0.9);
+
+  const idx = tanks.indexOf(t);
+  const kIdx = killer ? tanks.indexOf(killer) : -1;
+  // 这一分算给谁：自己弹回来打死自己 → 记给对方
+  const credit = (kIdx === idx) ? (1 - idx) : (kIdx >= 0 ? kIdx : 1 - idx);
+
+  // 生涯统计：死亡/自杀当场记，击杀等判定窗口结束再记（互杀不算击杀）
+  if (idx === 0) {
+    stats.deaths++; matchStats.deaths++;
+    if (kIdx === idx) { stats.suicides++; matchStats.suicides++; }
+  }
+  saveStats();
+  roundDeathAng[idx] = deathAng;
+
+  // 一命制：一炮定胜负，不重生
+  if (rules === 'sudden') {
+    score[credit] = (score[credit] || 0) + 1;
+    if (kIdx === 0 && idx !== 0) { stats.kills++; matchStats.kills++; saveStats(); }
+    updateScore();
+    endMatch(credit);
+    return;
+  }
+
+  // 已经死了一个：这 1~2 秒里另一边也死，就判这一波为平
+  if (duel) {
+    duel.traded = true;
+    duel.t = Math.max(duel.t, 0.8);
+    setTip('互杀 · 这一波算平 · 判定中…');
+    return;
+  }
+
+  duel = {
+    victim: idx,
+    credit,
+    byP1: (kIdx === 0 && idx !== 0),
+    traded: false,
+    t: 1.6
+  };
+  setTip(tankName(credit) + ' 击杀 ' + tankName(idx) +
+    (kIdx === idx ? '（自己弹回来的）' : '') + ' · 判定 1.6s');
+}
+
+// 判定窗口结束：没被反杀就赢这一分，双方都死就各记一分
+function resolveDuel() {
+  const d = duel;
+  duel = null;
+  if (d.traded) {
+    score[0]++; score[1]++;
+    setTip('同归于尽 · 这一波算平 · ' + score[0] + ' : ' + score[1]);
+  } else {
+    score[d.credit]++;
+    if (d.byP1) { stats.kills++; matchStats.kills++; saveStats(); }
+    setTip(tankName(d.credit) + ' 拿下这一分 · ' + score[0] + ' : ' + score[1]);
+  }
+  updateScore();
+
+  if (score[0] >= WIN_SCORE && score[1] >= WIN_SCORE) { endMatch(-1); return; }
+  if (score[0] >= WIN_SCORE || score[1] >= WIN_SCORE) {
+    endMatch(score[0] >= WIN_SCORE ? 0 : 1);
+    return;
+  }
+  beginRound();
+}
+
+// 换新迷宫 + 双方复位（死亡角度沿用，方位重排）
+function beginRound() {
+  const sp = buildMaze();
+  bullets = [];
+  particles = [];
+  items = [];
+  itemTimer = rules === 'party' ? 1 : 2;
+  for (let i = 0; i < tanks.length && i < 2; i++) {
+    const t = tanks[i];
+    const p = i === 0 ? sp.s1 : sp.s2;
+    t.x = p.x; t.y = p.y;
+    t.angle = roundDeathAng[i] === null ? SPAWN_ANG : roundDeathAng[i];
+    t.alive = true;
+    t.spawnGuard = 1.4;
+    t.cd = 0.35;
+    t.sk = {};
+    t.velX = 0; t.velY = 0;
+    t.trail = [];
+    t.aiTimer = 0;
+    t._stuck = 0; t._back = 0;
+    t._turn = 0; t._thr = 0; t._evadeT = 0; t._holdT = 0;
+    t._sn = 0; t._sx = undefined; t.pathAng = null; t.pathTicks = 0;
+  }
+  roundDeathAng = [null, null];
+  if (netRole === 'host') sendMap();
+  setTip('新迷宫 · 双方复位 · ' + score[0] + ' : ' + score[1]);
+}
+
+/* ==================== 粒子 ==================== */
+function spark(x, y, n, color, life) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), s = rand(1, 4.6);
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life, max: life, c: color });
+  }
+}
+
+/* ==================== AI ==================== */
+function aiUpdate(ai, dt, duelMode) {
+  if (!ai.alive) return;
+
+  // 已承诺的动作（脱困 / 横移躲弹）先执行完，避免每 0.07s 左右反复切向
+  if (ai._holdT > 0) {
+    ai._holdT -= dt;
+    ai.aiTarget = ai._holdIn;
+    return;
+  }
+  if (ai._evadeT > 0) {
+    ai._evadeT -= dt;
+    ai.aiTarget = ai._evadeIn;
+    return;
+  }
+
+  ai.aiTimer -= dt;
+  if (ai.aiTimer > 0) return;
+
+  const lvl = ai.level;
+  ai.aiTimer = lvl === 'hard' ? 0.07 : lvl === 'normal' ? 0.12 : 0.42;
+
+  const foe = tanks.find(t => t !== ai && t.alive && !t.isAI);
+  const canFire = !duelMode;
+
+  // ---------- 1. 躲弹（normal/hard）：看到弹先横移，锁定方向 0.24s ----------
+  if (lvl !== 'easy') {
+    const thr = incomingThreat(ai, lvl === 'hard' ? 1.05 : 0.72);
+    if (thr) {
+      const inp = aiDodgeInput(ai, thr);
+      ai._evadeT = 0.24;
+      ai._evadeIn = inp;
+      ai.aiTarget = inp;
+      return;
+    }
+  }
+
+  // 判定窗口里对手已经死了：没事就站住，有弹就继续躲
+  if (!foe) {
+    ai.aiTarget = { analog: true, turn: 0, thr: 0, fire: 0 };
+    return;
+  }
+
+  // ---------- 2. 找射击解（含提前量与自杀检测） ----------
+  const sol = solveShot(ai, foe, lvl);
+  const d = Math.hypot(foe.x - ai.x, foe.y - ai.y);
+
+  // ---------- 3. 目标：杀人 / 抢道具 / 占位 ----------
+  let desired = ai.angle, baseThr = 1, fire = 0;
+
+  if (sol) {
+    desired = sol.ang;
+    // 炮口已经对准且冷却好了就打
+    if (canFire && Math.abs(angTo(ai.angle, sol.ang)) < 0.055 && ai.cd <= 0.02) fire = 1;
+    if (d > 340) baseThr = 1;
+    else if (d < 120) baseThr = -0.6;              // 贴脸就退一点，别互相顶
+    else if (Math.abs(angTo(ai.angle, sol.ang)) < 0.10) baseThr = 0.35; // 已对准就慢下来稳炮
+    else baseThr = 0.7;
+  } else {
+    const losNow = hasLineOfSight(ai.x, ai.y, foe.x, foe.y);
+    const direct = Math.atan2(foe.y - ai.y, foe.x - ai.x);
+    // 没精确解也开火：视线内、角度差不多就轰，压住对手走位
+    if (canFire && losNow && Math.abs(angTo(ai.angle, direct)) < 0.30 && ai.cd <= 0.02) fire = 1;
+
+    let goal = null;
+    if (lvl !== 'easy' && items.length) {
+      let best = null, bd = 1e9;
+      for (const it of items) {
+        const di = Math.hypot(it.x - ai.x, it.y - ai.y);
+        if (di < bd) { bd = di; best = it; }
+      }
+      if (best && bd < 430 && bd < d * 0.92) goal = best;
+    }
+    desired = goal
+      ? Math.atan2(goal.y - ai.y, goal.x - ai.x)
+      : aiPathAng(ai, foe, lvl);
+    // 已经基本对着人了，就把炮口压在人身上（边追边瞄）
+    if (losNow && Math.abs(angTo(ai.angle, direct)) < 0.42) desired = direct;
+    if (d < 130 && lvl !== 'easy') { desired += Math.PI; baseThr = 0.8; }  // 贴脸就拉开
+  }
+
+  const tgt = aiSteerInput(ai, desired, baseThr, fire);
+
+  // 简单档会「犹豫」：偶尔漏一拍，给新手留出换位/开火的窗口
+  if (lvl === 'easy' && Math.random() < 0.34) {
+    tgt.fire = 0;
+    tgt.thr = Math.min(tgt.thr, -0.3);
+  }
+
+  if (aiStuckCheck(ai, tgt)) { ai.aiTarget = tgt; return; }
+  ai.aiTarget = tgt;
+}
+
+// 把「想去的方向」翻译成模拟量转向/油门，并在顶墙前先减速、往有空的一侧转
+function aiSteerInput(ai, desired, baseThr, fire) {
+  let wa = angTo(ai.angle, desired);
+  let turn = clamp(wa * 6.0, -1, 1);
+  if (Math.abs(wa) < 0.025) turn = 0;
+
+  let thr = baseThr;
+  if (Math.abs(wa) > 0.9) thr = Math.min(thr, 0.35);   // 转弯时收油，别甩尾撞墙
+  if (Math.abs(wa) > 1.95) thr = 0;                    // 大角度原地转，走最小弧线
+
+  // 车头 12px 内要撞墙了：减速 + 朝空间大的一侧转
+  if (thr > 0) {
+    const look = ai.r + 12;
+    const bx = ai.x + Math.cos(ai.angle) * look, by = ai.y + Math.sin(ai.angle) * look;
+    if (circleHitsWall(bx, by, ai.r + 1)) {
+      const L = !circleHitsWall(ai.x + Math.cos(ai.angle - 0.9) * look, ai.y + Math.sin(ai.angle - 0.9) * look, ai.r + 1);
+      const R = !circleHitsWall(ai.x + Math.cos(ai.angle + 0.9) * look, ai.y + Math.sin(ai.angle + 0.9) * look, ai.r + 1);
+      turn = L && !R ? -1 : R && !L ? 1 : (turn === 0 ? 1 : turn);
+      if (L || R) thr = 0;          // 顶墙先停下转向，别贴着墙硬磨
+      else { thr = -0.5; turn = turn === 0 ? 1 : turn; }  // 死胡同：倒出来
+    }
+  }
+  return { analog: true, turn, thr, fire };
+}
+
+// 躲弹：优先垂直于弹道横移，而不是迎着弹头后退
+function aiDodgeInput(ai, threat) {
+  const away = Math.atan2(ai.y - threat.y, ai.x - threat.x);
+  const dir = pickDir(ai, away, [Math.PI / 2, -Math.PI / 2, 0.9, -0.9, 0, 2.4, -2.4, Math.PI]);
+  let wa = angTo(ai.angle, dir);
+  let turn = clamp(wa * 2.5, -1, 1);
+  let thr = Math.abs(wa) > 1.35 ? 0.4 : 1;
+  if (Math.abs(wa) > 2.1) thr = 0;
+  return { analog: true, turn, thr, fire: 0 };
+}
+
+// 短弧角度差
+function angTo(from, to) { return Math.atan2(Math.sin(to - from), Math.cos(to - from)); }
+
+// 路径方向带缓存：每 5 次思考才重算一次 BFS，避免第一步方向来回抖、原地打转
+function aiPathAng(ai, foe, lvl) {
+  ai.pathTicks = (ai.pathTicks || 0) - 1;
+  if (!ai.pathAng || ai.pathTicks <= 0 || ai.pathFoe !== foe) {
+    const path = bfsPath(ai, foe);
+    ai.pathAng = (path && path.length) ? smoothPathAng(ai, path) : aiNavigation(ai, foe);
+    ai.pathFoe = foe;
+    ai.pathTicks = lvl === 'hard' ? 5 : 6;
+  }
+  return ai.pathAng;
+}
+
+// 卡死检测：连续几次思考位置几乎没动，就强制倒车转向
+function aiStuckCheck(ai, tgt) {
+  if (ai._sx === undefined) { ai._sx = ai.x; ai._sy = ai.y; ai._sn = 0; return false; }
+  const trying = Math.abs(tgt.thr || 0) > 0.2;   // 原地转向不算卡住
+  if (trying && Math.hypot(ai.x - ai._sx, ai.y - ai._sy) < 4) ai._sn++;
+  else { ai._sn = 0; ai._sx = ai.x; ai._sy = ai.y; }
+  if (ai._sn >= 8) {
+    const look = ai.r + 10;
+    const L = !circleHitsWall(ai.x + Math.cos(ai.angle - 0.9) * look, ai.y + Math.sin(ai.angle - 0.9) * look, ai.r + 1);
+    const R = !circleHitsWall(ai.x + Math.cos(ai.angle + 0.9) * look, ai.y + Math.sin(ai.angle + 0.9) * look, ai.r + 1);
+    const turn = L && !R ? -1 : R && !L ? 1 : (Math.random() < 0.5 ? -1 : 1);
+    const inp = { analog: true, turn, thr: -0.85, fire: 0 };
+    ai._holdT = 0.38;          // 倒车+转向一次做完，别每帧重新判断
+    ai._holdIn = inp;
+    tgt.turn = turn; tgt.thr = -0.85; tgt.fire = 0;
+    ai._sn = 0; ai._sx = ai.x; ai._sy = ai.y;
+    ai.pathAng = null;
+    return true;
+  }
+  return false;
+}
+
+// 探测一个能走的方向
+function pickDir(me, base, offsets) {
+  for (const o of offsets) {
+    const a = base + o;
+    const px = me.x + Math.cos(a) * 48, py = me.y + Math.sin(a) * 48;
+    if (!circleHitsWall(px, py, TANK_R + 4)) return a;
+  }
+  return base + Math.PI;
+}
+
+// 未来 horizon 秒内有没有子弹会打到 me，返回最早威胁点
+function incomingThreat(me, horizon) {
+  const st = 0.06;
+  for (const b of bullets) {
+    if (b.dead || b.owner === me) continue;
+    let x = b.x, y = b.y, vx = b.vx / BULLET_SPEED, vy = b.vy / BULLET_SPEED, bnc = b.bounces;
+    for (let s = 1; s * st <= horizon; s++) {
+      x += vx * st * 60; y += vy * st * 60;
+      if (x < 0 || y < 0 || x > W || y > H) break;
+      for (const w of walls) {
+        if (x > w.x - 1 && x < w.x + w.w + 1 && y > w.y - 1 && y < w.y + w.h + 1) {
+          if (y <= w.y || y >= w.y + w.h) vy = -vy; else vx = -vx;
+          bnc++; x += vx * 4; y += vy * 4;
+          break;
+        }
+      }
+      if (bnc > 4) break;
+      if (dist2(x, y, me.x, me.y) < (TANK_R + 9) ** 2) return { x, y, t: s * st };
+    }
+  }
+  return null;
+}
+
+// 对手未来位置（用它上一帧的实际位移外推）
+function predictFoe(foe, tsec) {
+  const x = foe.x + (foe.velX || 0) * tsec;
+  const y = foe.y + (foe.velY || 0) * tsec;
+  return { x: clamp(x, TANK_R, W - TANK_R), y: clamp(y, TANK_R, H - TANK_R) };
+}
+
+// 自己这一发会不会绕回来打死自己
+function wouldHitSelf(me, ang) {
+  let x = me.x + Math.cos(ang) * (TANK_R + 7), y = me.y + Math.sin(ang) * (TANK_R + 7);
+  let vx = Math.cos(ang), vy = Math.sin(ang), bnc = 0;
+  for (let i = 0; i < 44; i++) {
+    x += vx * 9; y += vy * 9;
+    if (x < 0 || y < 0 || x > W || y > H) break;
+    let bounced = false;
+    for (const w of walls) {
+      if (x > w.x - 1 && x < w.x + w.w + 1 && y > w.y - 1 && y < w.y + w.h + 1) {
+        if (y <= w.y || y >= w.y + w.h) vy = -vy; else vx = -vx;
+        bnc++; x += vx * 4; y += vy * 4;
+        bounced = true;
+        break;
+      }
+    }
+    if (bnc > 3) break;
+    if (dist2(x, y, me.x, me.y) < (TANK_R + 4) ** 2) return true;
+  }
+  return false;
+}
+
+// 求一个能命中 foe（或预测点）的射击角
+function solveShot(me, foe, lvl) {
+  const d = Math.hypot(foe.x - me.x, foe.y - me.y);
+  const tf = Math.min(d / (BULLET_SPEED * 60), 1.15);
+  const p = lvl === 'easy' ? { x: foe.x, y: foe.y } : predictFoe(foe, tf);
+
+  const direct = Math.atan2(p.y - me.y, p.x - me.x);
+  // 简单档：只在近中距离、且炮口基本对正时才认这个解，不做全图狙击
+  if (lvl === 'easy' && d > 300) return null;
+  if (Math.abs(angTo(me.angle, direct)) < (lvl === 'easy' ? 0.11 : 0.16) &&
+      hasLineOfSight(me.x, me.y, p.x, p.y)) {
+    return { ang: direct };
+  }
+  if (lvl === 'easy') return null;
+
+  const span = lvl === 'hard' ? Math.PI * 0.96 : lvl === 'easy' ? 0.22 : 0.64;
+  const n = lvl === 'hard' ? 37 : lvl === 'easy' ? 13 : 23;
+  const base = direct;
+  for (let i = 0; i < n; i++) {
+    const a = base + ((i / (n - 1)) * 2 - 1) * span;
+    if (wouldHitSelf(me, a)) continue;
+    if (simShot(me, { x: foe.x, y: foe.y }, a, lvl === 'hard' ? 5 : 3)) return { ang: a };
+  }
+  return null;
+}
+
+function hasLineOfSight(x1, y1, x2, y2) {
+  const n = 26;
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    const x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t;
+    for (const w of walls) {
+      if (x > w.x - 2 && x < w.x + w.w + 2 && y > w.y - 2 && y < w.y + w.h + 2) return false;
+    }
+  }
+  return true;
+}
+
+// 模拟一颗子弹沿某角度、最多 maxB 次反弹，能否命中点 p
+function simShot(me, p, ang, maxB) {
+  let x = me.x + Math.cos(ang) * (TANK_R + 6);
+  let y = me.y + Math.sin(ang) * (TANK_R + 6);
+  let vx = Math.cos(ang), vy = Math.sin(ang);
+  let bnc = 0;
+  const step = 7;
+  for (let i = 0; i < 150; i++) {
+    x += vx * step; y += vy * step;
+    if (x < 0 || y < 0 || x > W || y > H) return false;
+    if (dist2(x, y, p.x, p.y) < (TANK_R + 3) ** 2) return true;
+    for (const w of walls) {
+      if (x > w.x - 1 && x < w.x + w.w + 1 && y > w.y - 1 && y < w.y + w.h + 1) {
+        if (y <= w.y || y >= w.y + w.h) vy = -vy; else vx = -vx;
+        bnc++;
+        x += vx * 3; y += vy * 3;
+        if (bnc > (maxB || 3)) return false;
+        break;
+      }
+    }
+  }
+  return false;
+}
+
+// 网格 BFS 寻路：返回整条路（从近到远的格子中心）
+function bfsPath(me, foe) {
+  const G = 24;
+  const gw = Math.ceil(W / G), gh = Math.ceil(H / G);
+  const idx = (x, y) => y * gw + x;
+  const sx = clamp(Math.floor(me.x / G), 0, gw - 1);
+  const sy = clamp(Math.floor(me.y / G), 0, gh - 1);
+  const tx = clamp(Math.floor(foe.x / G), 0, gw - 1);
+  const ty = clamp(Math.floor(foe.y / G), 0, gh - 1);
+  const start = idx(sx, sy), goal = idx(tx, ty);
+
+  const prev = new Int32Array(gw * gh);
+  prev.fill(-2);
+  prev[start] = start;
+  const q = [start];
+  let head = 0, found = false;
+
+  while (head < q.length) {
+    const cur = q[head++];
+    if (cur === goal) { found = true; break; }
+    const cx = cur % gw, cy = (cur - cx) / gw;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+      const ni = idx(nx, ny);
+      if (prev[ni] !== -2) continue;
+      if (circleHitsWall(nx * G + G / 2, ny * G + G / 2, TANK_R + 1)) continue;
+      prev[ni] = cur;
+      q.push(ni);
+    }
+  }
+  if (!found) return null;
+
+  let cur = goal;
+  const path = [];
+  let guard = 0;
+  while (cur !== start && guard++ < 4000) {
+    path.push(cur);
+    cur = prev[cur];
+    if (cur === -2) return null;
+  }
+  path.reverse();     // 近 → 远
+  return path.map(i => ({ x: (i % gw) * G + G / 2, y: Math.floor(i / gw) * G + G / 2 }));
+}
+
+// 点到点直线是否不蹭墙
+function clearPath(x1, y1, x2, y2, r) {
+  const d = Math.hypot(x2 - x1, y2 - y1);
+  const n = Math.max(1, Math.ceil(d / 7));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    if (circleHitsWall(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, r)) return false;
+  }
+  return true;
+}
+
+// 取「最远但仍能直线开到」的路点：不贴着每个格子中心拐来拐去
+function smoothPathAng(me, path) {
+  let pick = path[0];
+  for (let i = path.length - 1; i >= 0; i--) {
+    if (clearPath(me.x, me.y, path[i].x, path[i].y, TANK_R)) { pick = path[i]; break; }
+  }
+  return Math.atan2(pick.y - me.y, pick.x - me.x);
+}
+
+// 简单绕行：朝目标方向探测，找没有墙的一侧
+function aiNavigation(me, foe) {
+  const base = Math.atan2(foe.y - me.y, foe.x - me.x);
+  const probes = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, Math.PI];
+  for (const off of probes) {
+    const a = base + off;
+    const px = me.x + Math.cos(a) * 46;
+    const py = me.y + Math.sin(a) * 46;
+    if (!circleHitsWall(px, py, TANK_R + 2)) return a;
+  }
+  return me.angle + 0.9;
+}
+
+/* ==================== 道具 ==================== */
+function spawnItem() {
+  for (let k = 0; k < 80; k++) {
+    const x = rand(CELL + ITEM_R, W - CELL - ITEM_R);
+    const y = rand(CELL + ITEM_R, H - CELL - ITEM_R);
+    if (circleHitsWall(x, y, ITEM_R + 5)) continue;
+    if (tanks.some(t => t.alive && dist2(t.x, t.y, x, y) < 110 ** 2)) continue;
+    if (items.some(it => dist2(it.x, it.y, x, y) < 120 ** 2)) continue;
+    const type = SKILL_KEYS[Math.floor(Math.random() * SKILL_KEYS.length)];
+    return { x, y, type, age: 0 };
+  }
+  return null;
+}
+
+function grantSkill(t, type) {
+  if (!t.sk) t.sk = {};
+  t.sk[type] = (t.sk[type] || 0) + SKILLS[type].dur;
+}
+
+function updateItems(dt) {
+  for (const it of items) it.age += dt;
+  itemTimer -= dt;
+  if (itemTimer <= 0) {
+    const cfg = itemCfg();
+    itemTimer = cfg.respawn;
+    if (items.length < cfg.max) {
+      const it = spawnItem();
+      if (it) items.push(it);
+    }
+  }
+  for (const t of tanks) {
+    if (!t.alive) continue;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      if (dist2(t.x, t.y, it.x, it.y) < (t.r + ITEM_R + 4) ** 2) {
+        grantSkill(t, it.type);
+        sfxPick();
+        spark(it.x, it.y, 12, SKILLS[it.type].color, 0.7);
+        items.splice(i, 1);
+      }
+    }
+  }
+}
+
+/* ==================== 主更新 ==================== */
+function update(dt) {
+  if (!running || paused) return;
+
+  // 客机不跑物理，只负责把按键传上去
+  if (netRole === 'guest') {
+    netFrame++;
+    if (touchTurn) { mouseTurn += touchTurn; touchTurn = 0; }   // 触屏转向也要上传给房主
+    guestSendKeys();
+    mouseFire = false;   // 客机没有本地消费这一步，不清掉会一直发"开火"
+    return;
+  }
+
+  netFrame++;
+
+  // 击杀判定窗口：1.6 秒内双方停手，但已经在飞的弹继续走——反杀就判平
+  if (duel) {
+    duel.t -= dt;
+    if (duel.t <= 0) {
+      resolveDuel();
+      if (!running) return;
+    }
+  } else {
+    roundTimer += dt;
+  }
+
+  // 限时赛：时间到就比分数
+  if (!duel && rules === 'time') {
+    if (roundTimer >= TIME_LIMIT) {
+      endMatch(score[0] > score[1] ? 0 : score[1] > score[0] ? 1 : -1);
+      return;
+    }
+    setState('剩余 ' + Math.ceil(TIME_LIMIT - roundTimer) + 's');
+  }
+
+  // 鼠标流：水平位移折算成 1P 转向（一帧一次）；判定窗口里也要能转向躲弹
+  if (pref.input === 'mouse' && mouseTurn !== 0) {
+    const p1 = tanks.find(t => t.ctl === 'key1' && t.alive);
+    if (p1) p1.angle += mouseTurn;
+    mouseTurn = 0;
+  }
+  // 触屏左摇杆的横向拖动同样是转向
+  if (touchTurn !== 0) {
+    const p1 = tanks.find(t => t.ctl === 'key1' && t.alive);
+    if (p1) p1.angle += touchTurn;
+    touchTurn = 0;
+  }
+
+  // 判定窗口里不换回合、不开火，但**活着的坦克仍然可以走位躲弹**——
+  // 站着不动等 1.6 秒毫无意义，能躲开临死反杀才算这一波赢
+  for (const t of tanks) {
+    if (!t.alive) continue;
+    if (!duel) {
+      t.cd = Math.max(0, t.cd - dt);
+      t.spawnGuard = Math.max(0, t.spawnGuard - dt);
+      if (t.sk) for (const k in t.sk) if (t.sk[k] > 0) t.sk[k] = Math.max(0, t.sk[k] - dt);
+    }
+    const inp = inputFor(t);
+    const ox = t.x, oy = t.y;
+    moveTank(t, inp, dt);
+    t.velX = (t.x - ox) / dt;
+    t.velY = (t.y - oy) / dt;
+    if (inp.fire && !duel) fire(t);
+  }
+  if (!duel) updateItems(dt);
+
+  // AI 决策（判定窗口里继续躲弹，但不开火）
+  for (const t of tanks) if (t.isAI) aiUpdate(t, dt, !!duel);
+  mouseFire = false;
+
+  // 子弹（判定窗口里也要继续飞，不然反杀打不出来）
+  for (const b of bullets) updateBullet(b, dt);
+  bullets = bullets.filter(b => !b.dead);
+
+  // 粒子
+  for (const p of particles) {
+    p.x += p.vx * dt * 60; p.y += p.vy * dt * 60;
+    p.vx *= 0.94; p.vy *= 0.94;
+    p.life -= dt;
+  }
+  particles = particles.filter(p => p.life > 0);
+
+  // 子弹拖尾衰减
+  for (const b of bullets) for (const tr of b.trail) tr.t -= dt;
+
+  hostBroadcast();
+}
+
+/* ==================== 渲染 ==================== */
+function render() {
+  // 客机：把渲染位置向最新状态插值，30Hz 数据也能看起来是连续的
+  if (netRole === 'guest') {
+    for (const t of tanks) {
+      if (!t.netTarget) continue;
+      t.x += (t.netTarget.x - t.x) * 0.32;
+      t.y += (t.netTarget.y - t.y) * 0.32;
+      let da = t.netTarget.angle - t.angle;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      t.angle += da * 0.32;
+    }
+  }
+
+  // 地面
+  ctx.fillStyle = '#16140F';
+  ctx.fillRect(0, 0, W, H);
+
+  // 地面纹理：淡淡的网格
+  ctx.strokeStyle = 'rgba(255,255,255,0.028)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += CELL) {
+    ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); ctx.stroke();
+  }
+  for (let y = 0; y <= H; y += CELL) {
+    ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); ctx.stroke();
+  }
+
+  // 墙：线条框
+  for (const w of walls) {
+    ctx.fillStyle = 'rgba(92,86,74,0.16)';
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.strokeStyle = '#5C564A';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
+    // 高光
+    ctx.strokeStyle = 'rgba(140,132,116,0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(w.x + 2.5, w.y + 2.5, w.w - 5, w.h - 5);
+  }
+
+  // 道具：菱形框 + 技能字样，带呼吸光
+  for (const it of items) {
+    const sk = SKILLS[it.type];
+    const pulse = 0.55 + 0.45 * Math.sin(it.age * 3.2);
+    ctx.save();
+    ctx.translate(it.x, it.y);
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeStyle = sk.color;
+    ctx.globalAlpha = 0.55 + 0.35 * pulse;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-ITEM_R * 0.72, -ITEM_R * 0.72, ITEM_R * 1.44, ITEM_R * 1.44);
+    ctx.globalAlpha = 0.10 + 0.10 * pulse;
+    ctx.fillStyle = sk.color;
+    ctx.fillRect(-ITEM_R * 0.72, -ITEM_R * 0.72, ITEM_R * 1.44, ITEM_R * 1.44);
+    ctx.restore();
+
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = sk.color;
+    ctx.font = '600 12px "PingFang SC", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sk.short, it.x, it.y + 0.5);
+    ctx.globalAlpha = 1;
+  }
+
+  // 子弹拖尾（极淡，聊作方向提示）
+  for (const b of bullets) {
+    for (const tr of b.trail) {
+      if (tr.t <= 0) continue;
+      const a = Math.max(0, tr.t / TRAIL_T);
+      ctx.fillStyle = `rgba(255,216,107,${0.075 * a})`;
+      ctx.beginPath();
+      ctx.arc(tr.x, tr.y, 1.3 + 1.0 * a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 坦克
+  for (const t of tanks) {
+    if (!t.alive) continue;
+    drawTank(t);
+  }
+
+  // 联机时两辆车都标注：自己那辆写「你」并带箭头，对面那辆写名字（灰）
+  if (mode === 'net' && tanks.length) {
+    const mine = myTankIdx();
+    tanks.forEach((t, i) => {
+      if (!t || !t.alive) return;
+      const isMe = i === mine;
+      const ly = t.y - TANK_R - 15;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.font = '600 11px "PingFang SC", system-ui, sans-serif';
+      if (isMe) {
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = t.color;
+        ctx.fillText('你', t.x, ly);
+        const ty = ly + 1;
+        ctx.beginPath();
+        ctx.moveTo(t.x - 3.5, ty);
+        ctx.lineTo(t.x + 3.5, ty);
+        ctx.lineTo(t.x, ty + 4.5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        const nm = netNames[i] || '';
+        if (nm) {
+          ctx.globalAlpha = 0.6;
+          ctx.fillStyle = '#B9B0A0';
+          ctx.fillText(nm, t.x, ly);
+        }
+      }
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  // 子弹
+  for (const b of bullets) {
+    ctx.fillStyle = '#FFD86B';
+    ctx.beginPath(); ctx.arc(b.x, b.y, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFF6DC';
+    ctx.beginPath(); ctx.arc(b.x, b.y, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,216,107,0.26)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(b.x, b.y, 4.8, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // 粒子
+  for (const p of particles) {
+    const a = Math.max(0, p.life / p.max);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = p.c;
+    const s = 1.6 + 2.6 * a;
+    ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+
+  // 击杀判定窗口：明确告诉玩家这 1.6 秒在等什么
+  if (duel) {
+    const left = Math.max(0, duel.t);
+    const head = '击杀判定 ' + left.toFixed(1) + 's';
+    const sub = '胜者可走位躲弹 · 被临死反杀就判这一波为平';
+    ctx.textAlign = 'center';
+    ctx.font = '700 15px "PingFang SC", system-ui, sans-serif';
+    const bw = Math.max(ctx.measureText(head).width, 300) + 40;
+    ctx.font = '500 11px "PingFang SC", system-ui, sans-serif';
+    const bw2 = ctx.measureText(sub).width + 40;
+    const boxW = Math.max(bw, bw2);
+    ctx.fillStyle = 'rgba(10,9,8,0.78)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(W / 2 - boxW / 2, 20, boxW, 48, 3); else ctx.rect(W / 2 - boxW / 2, 20, boxW, 48);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,216,107,0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.font = '700 15px "PingFang SC", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,216,107,0.92)';
+    ctx.fillText(head, W / 2, 40);
+    ctx.font = '500 11px "PingFang SC", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(237,231,218,0.55)';
+    ctx.fillText(sub, W / 2, 58);
+    ctx.textAlign = 'left';
+  }
+  if (touchMode) {
+    const knob = (s, kx, ky, c) => {
+      ctx.strokeStyle = 'rgba(237,231,218,0.22)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(s.x, s.y, STICK_R, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = c;
+      ctx.globalAlpha = 0.32;
+      ctx.beginPath(); ctx.arc(kx, ky, 24, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    };
+    if (stickL) {
+      knob(stickL, stickL.x, stickL.y + clamp(touchFwd, -1, 1) * STICK_R, '#5FD3C4');
+      ctx.font = '600 11px "PingFang SC", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(237,231,218,0.45)';
+      ctx.fillText('移动', stickL.x, stickL.y + STICK_R + 16);
+    }
+    if (stickR) {
+      knob(stickR, stickR.x, stickR.y, '#E8734A');
+      ctx.font = '600 11px "PingFang SC", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(237,231,218,0.45)';
+      ctx.fillText('开火', stickR.x, stickR.y + STICK_R + 16);
+    }
+    if (!stickL && !stickR) {
+      // 没按下时只留一行提示，别用两个大圈挡住出生点
+      ctx.font = '600 11px "PingFang SC", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(237,231,218,0.38)';
+      ctx.fillText('触屏：左半屏拖动移动 · 右半屏按住开火', W / 2, H - 16);
+    }
+  }
+}
+
+function drawTank(t) {
+  const { x, y, angle } = t;
+  const S = TANK_R / 15;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(S, S);
+
+  // 影子
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(1.5, 2.5, 16, 13, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 履带（上下两条）
+  ctx.fillStyle = t.dark;
+  ctx.fillRect(-15, -14, 30, 6);
+  ctx.fillRect(-15, 8, 30, 6);
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  for (let i = -13; i < 14; i += 5) {
+    ctx.fillRect(i, -14, 1.6, 6);
+    ctx.fillRect(i, 8, 1.6, 6);
+  }
+
+  // 车体
+  ctx.fillStyle = t.color;
+  ctx.fillRect(-12, -8.5, 24, 17);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fillRect(-12, -8.5, 24, 3);
+
+  // 炮塔
+  ctx.fillStyle = t.color;
+  ctx.beginPath(); ctx.arc(0, 0, 8.2, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = t.dark;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(0, 0, 8.2, 0, Math.PI * 2); ctx.stroke();
+
+  // 炮管
+  ctx.fillStyle = t.dark;
+  ctx.fillRect(6, -2.6, 17, 5.2);
+  ctx.fillStyle = t.color;
+  ctx.fillRect(6, -1.4, 16, 2.8);
+
+  // 冷却指示
+  if (t.cd > 0.05) {
+    ctx.fillStyle = 'rgba(255,216,107,0.5)';
+    ctx.fillRect(-2, -22, 4, 2.4 * (t.cd / FIRE_CD));
+  }
+
+  ctx.restore();
+
+  // 保护罩
+  if (t.spawnGuard > 0) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.25 + 0.25 * Math.sin(performance.now() / 110)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(x, y, TANK_R + 5, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // 技能环：按优先级挑一个主色，缺口数量表示同时生效的技能数
+  if (t.sk) {
+    const active = Object.keys(t.sk).filter(k => t.sk[k] > 0);
+    if (active.length) {
+      const main = SKILLS[active[0]].color;
+      const R = TANK_R + 9;
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = main;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+      // 其余技能用短弧标在外圈
+      let a0 = -Math.PI / 2;
+      for (let i = 1; i < active.length; i++) {
+        ctx.strokeStyle = SKILLS[active[i]].color;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, R + 3, a0, a0 + 0.5); ctx.stroke();
+        a0 += 0.7;
+      }
+    }
+  }
+}
+
+/* ==================== 局域网对战 ==================== */
+async function netPost(path, obj) {
+  try {
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(obj || {})
+    });
+    return await r.json();
+  } catch (e) { return null; }
+}
+
+async function joinNet(kind) {
+  if (netRole) leaveNet();
+  setTip('正在连接房间…');
+  // 角色由点的是哪个按钮决定：建房=房主，加入=客机
+  const r = await netPost('/api/net-join', {
+    name: netName,
+    role: kind === 'guest' ? 'guest' : 'host'
+  });
+  if (!r || !r.token) {
+    const why = (r && r.error) || '房间满了，等对方退出再试。';
+    netMsg('进不了房间', why + '（两台电脑别都点「建房」，也别都点「加入」）');
+    document.getElementById('ovP').textContent = why;
+    return;
+  }
+  netRole = r.role;
+  netToken = r.token;
+  if (netRole === 'host') {
+    netNames = [r.name || netName, r.peer || ''];
+    netOn = [true, !!r.peer];
+  } else {
+    netNames = [r.peer || '', r.name || netName];
+    netOn = [!!r.peer, true];
+  }
+  if (Array.isArray(r.addrs) && r.addrs.length) netAddrs = r.addrs;
+  mode = 'net';
+  setupNet();
+  openStream(r.slot);
+  showLobby();
+  if (netRole === 'host') {
+    sendMap();
+    setTip('房间已建好，等对手进来');
+  } else {
+    setTip('已进入房间，等房主开始');
+  }
+}
+
+function leaveNet() {
+  if (netES) { try { netES.close(); } catch (e) {} netES = null; }
+  if (netToken) netPost('/api/net-leave', { token: netToken });
+  netRole = null;
+  netToken = null;
+  netLobbyOpen = false;
+  netPhase = null;
+  netReadyShown = false;
+  netOn = [false, false];
+  netNames = ['', ''];
+  const lb = document.getElementById('lobby');
+  if (lb) lb.classList.add('hide');
+}
+
+/* 关页面/刷新时主动退房，别把位置占着 */
+addEventListener('pagehide', () => {
+  if (!netRole || !netToken) return;
+  try { navigator.sendBeacon('/api/net-leave', JSON.stringify({ token: netToken })); } catch (e) {}
+});
+
+/* ---------- 房间面板：谁在、叫什么、房主地址 ---------- */
+function lobbyHTML() {
+  const me = netRole === 'host' ? 0 : 1;
+  const opp = 1 - me;
+  const oppName = netNames[opp] || '';
+  const oppOn = !!(netOn[opp] && oppName);
+  const addr = netAddrs[0] || location.hostname;
+  const url = 'http://' + addr + (location.port ? ':' + location.port : '') + '/';
+  let h = '';
+  h += `<div class="lbRow"><span>你的 ID</span><b style="color:var(--p1)">${esc(netNames[me] || netName)}</b></div>`;
+  h += `<div class="lbRow"><span>对手</span>`;
+  h += `<b style="color:${oppName ? 'var(--p2)' : 'var(--dim)'}">${oppName ? esc(oppName) : '还没进来'}</b>`;
+  h += `<span><i class="dot${oppOn ? ' on' : ''}"></i>${oppOn ? '在线' : '未连接'}</span></div>`;
+  if (netRole === 'host') {
+    h += `<div class="lbRow"><span>让对手访问</span><code>${esc(url)}</code></div>`;
+  }
+  return h;
+}
+
+function lobbyBtnsHTML() {
+  return `<div class="lbRow" style="margin-top:3px"><span></span><button class="mini" id="lbBack">退出房间</button></div>`;
+}
+
+function bindLobbyBtns() {
+  const bk = document.getElementById('lbBack');
+  if (bk) bk.onclick = () => { leaveNet(); showMenu(); };
+}
+
+function hideMenuGroups(keepModeBtns) {
+  const ids = ['labAI', 'labPvP', 'labRule', 'pvpBtns', 'ruleBtns', 'nameRow', 'setBtn'];
+  if (!keepModeBtns) ids.push('modeBtns');
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hide');
+  }
+}
+
+function restoreMenuGroups() {
+  for (const id of ['labAI', 'labPvP', 'labRule', 'modeBtns', 'pvpBtns', 'ruleBtns', 'nameRow', 'setBtn']) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('hide');
+  }
+}
+
+function showLobby() {
+  if (!netRole) return;
+  netPhase = 'lobby';
+  netReadyShown = false;
+  netLobbyOpen = true;
+  running = false;
+  const ov = document.getElementById('ov');
+  ov.classList.remove('hide');
+  const t = document.getElementById('ovT');
+  t.style.color = '';
+  t.innerHTML = netRole === 'host' ? '房主 · 等待对手' : '客机 · 已进房间';
+  document.getElementById('ovP').innerHTML = netRole === 'host'
+    ? '你这台是房主。让另一台电脑打开下面这个地址，点「局域网 · 加入」，两边都是 WASD + J。'
+    : '已经进了房间，房主那边一开就会同步进对局。';
+  hideMenuGroups(false);
+  const lb = document.getElementById('lobby');
+  lb.classList.remove('hide');
+  lb.innerHTML = lobbyHTML() + lobbyBtnsHTML();
+  bindLobbyBtns();
+  setState(netRole === 'host' ? '等待对手' : '同步中');
+}
+
+function refreshLobby() {
+  if (!netLobbyOpen) return;
+  const lb = document.getElementById('lobby');
+  if (!lb) return;
+  lb.innerHTML = lobbyHTML() + lobbyBtnsHTML();
+  bindLobbyBtns();
+  const t = document.getElementById('ovT');
+  if (t && netRole === 'host') t.innerHTML = netOn[1] && netNames[1] ? '对手已加入' : '房主 · 等待对手';
+}
+
+/* ---------- 就位确认：两个人都到了，先看清谁是谁，房主点「开始对战」 ---------- */
+function readyRowInner(i) {
+  const isMe = i === myTankIdx();
+  const t = tanks[i];
+  const col = t ? t.color : '#888';
+  const nm = netNames[i] || (i === 0 ? '房主' : '客机');
+  return '<span>' + (i === 0 ? '房主' : '客机') + '</span>' +
+    '<b style="color:' + col + '">' + esc(nm) + (isMe ? ' · 你' : '') + '</b>' +
+    '<span><i class="dot' + (netOn[i] ? ' on' : '') + '"></i>' + (netOn[i] ? '在线' : '未连接') + '</span>';
+}
+
+function refreshReady() {
+  if (!netReadyShown) return;
+  for (let i = 0; i < 2; i++) {
+    const el = document.getElementById('rd' + i);
+    if (el) el.innerHTML = readyRowInner(i);
+  }
+}
+
+function showReady() {
+  if (!netRole) return;
+  netPhase = 'ready';
+  netReadyShown = true;
+  netLobbyOpen = true;
+  running = false;
+  const ov = document.getElementById('ov');
+  ov.classList.remove('hide');
+  const t = document.getElementById('ovT');
+  t.style.color = '';
+  t.innerHTML = netRole === 'host' ? '两个人都到了' : '房间已就绪';
+  document.getElementById('ovP').innerHTML = netRole === 'host'
+    ? '先确认谁是谁——青色是房主，橙色是客机。没问题就点「开始对战」。'
+    : '青色是房主，橙色是客机。等房主点「开始对战」。';
+  hideMenuGroups(false);
+  const lb = document.getElementById('lobby');
+  lb.classList.remove('hide');
+  let btns;
+  if (netRole === 'host') {
+    btns = '<div class="lbRow" style="margin-top:7px"><button class="mini" id="lbBack">退出房间</button>' +
+      '<button class="btn pri" id="lbStart" style="padding:7px 20px">开始对战</button></div>';
+  } else {
+    btns = '<div class="lbRow" style="margin-top:7px"><span style="color:var(--dim)">等房主开始…</span>' +
+      '<button class="mini" id="lbBack">退出房间</button></div>';
+  }
+  lb.innerHTML =
+    '<div class="lbRow" id="rd0">' + readyRowInner(0) + '</div>' +
+    '<div class="lbRow" id="rd1">' + readyRowInner(1) + '</div>' + btns;
+  bindLobbyBtns();
+  const st = document.getElementById('lbStart');
+  if (st) st.onclick = () => startNetMatch();
+  // 测试入口：?autostart=1 房主自动点开始
+  if (qs.has('autostart') && netRole === 'host') {
+    setTimeout(() => { const b = document.getElementById('lbStart'); if (b) b.click(); }, 700);
+  }
+  setState(netRole === 'host' ? '待开始' : '待房主开始');
+}
+
+function hideLobby() {
+  netLobbyOpen = false;
+  document.getElementById('ov').classList.add('hide');
+  const lb = document.getElementById('lobby');
+  if (lb) lb.classList.add('hide');
+  const sb = document.getElementById('setBtn'); if (sb) sb.classList.remove('hide');
+}
+
+function startNetMatch() {
+  setupNet();
+  hideLobby();
+  netPhase = 'playing';
+  netReadyShown = false;
+  running = true;
+  paused = false;
+  setPauseUI(false);
+  roundTimer = 0;
+  setState('对局中');
+  setTip('房主 · 你控青色 · 对手 ' + (netNames[1] || '') + ' 控橙色');
+  netPost('/api/push', { to: 1, payload: { t: 'start' } });
+  sendMap();
+}
+
+function setupNet() {
+  const sp = buildMaze();
+  bullets = [];
+  particles = [];
+  tanks = [];
+  items = [];
+  itemTimer = 2;
+  netFrame = 0;
+  netRemote = Object.assign({}, ZERO_KEYS);
+  netLastState = null;
+  lastSentFrame = -1;
+  lastInputFrame = -1;
+  score = [0, 0];
+  duel = null;
+  roundDeathAng = [null, null];
+  matchStats = { kills: 0, deaths: 0, suicides: 0 };
+  updateScore();
+
+  const p1 = new Tank(sp.s1.x, sp.s1.y, '#5FD3C4', '#1E5B54', false);
+  p1.angle = SPAWN_ANG;
+  p1.ctl = netRole === 'host' ? 'key1' : 'remote';
+  tanks.push(p1);
+
+  const p2 = new Tank(sp.s2.x, sp.s2.y, '#E8734A', '#7A3320', false);
+  p2.angle = SPAWN_ANG;
+  p2.ctl = netRole === 'host' ? 'net' : 'key1';
+  tanks.push(p2);
+
+  const pip2 = document.getElementById('p2pip');
+  if (pip2) pip2.style.background = '#E8734A';
+  updateScore();
+}
+
+function openStream(slot) {
+  if (netES) { try { netES.close(); } catch (e) {} }
+  const es = new EventSource('/api/stream?slot=' + slot);
+  netES = es;
+  es.onopen = () => {
+    setTip(netRole === 'host' ? '房主 · 等对手进来' : '客机 · 已连上房主');
+    if (netRole === 'guest') {
+      netPost('/api/push', { to: 0, payload: { t: 'hello' } });
+    }
+  };
+  es.onerror = () => {};
+  es.onmessage = ev => {
+    let d;
+    try { d = JSON.parse(ev.data); } catch (e) { return; }
+    onNetMsg(d);
+  };
+}
+
+function onNetMsg(d) {
+  if (d.t === 'p') { onPresence(d); return; }
+
+  if (netRole === 'host') {
+    if (d.t === 'i' && d.k) netRemote = d.k;
+    if (d.t === 'i' && d.turn) {
+      const gt = tanks.find(t => t.ctl === 'net' && t.alive);
+      if (gt) gt.angle += d.turn;
+    }
+    if (d.t === 'hello') {
+      sendMap();
+      return;
+    }
+    if (d.t === 'pauseReq') {
+      if (running) togglePause();
+      return;
+    }
+    if (d.t === 'bye') {
+      netRemote = Object.assign({}, ZERO_KEYS);
+      setTip('房主 · 对手离开了');
+    }
+    return;
+  }
+  // 客机
+  if (d.t === 'pause') {
+    paused = !!d.on;
+    setState(paused ? '已暂停' : '对局中');
+    setPauseUI(paused);
+    if (paused) {
+      for (const k in keys) keys[k] = false;
+      mouseFire = false; mouseTurn = 0; touchTurn = 0; touchFwd = 0; touchFireHeld = false;
+      if (stickL) stickL = null;
+      if (stickR) stickR = null;
+      setTip('房主暂停了对局 · 等他继续');
+    } else {
+      last = performance.now();
+      setTip('继续对局');
+    }
+    return;
+  }
+  if (d.t === 'm') {
+    walls = d.w.map(w => ({ x: w[0], y: w[1], w: w[2], h: w[3] }));
+    netSnap = true;      // 换图后位置直接对齐，别让坦克在墙里滑一段
+    return;
+  }
+  if (d.t === 'start') {
+    setupNet();
+    hideLobby();
+    netPhase = 'playing';
+    netReadyShown = false;
+    running = true; paused = false;
+    setPauseUI(false);
+    roundTimer = 0;
+    setState('对局中');
+    setTip('客机 · 你控橙色 · 房主 ' + (netNames[0] || '') + ' 控青色');
+    return;
+  }
+  if (d.t === 's') {
+    if (!running) {
+      hideLobby();
+      running = true;
+      netPhase = 'playing';
+      netReadyShown = false;
+      setState('对局中');
+    }
+    netLastState = d;
+    applyGuestState(d);
+    if (typeof d.tl === 'number') setState('剩余 ' + Math.ceil(d.tl) + 's');
+    return;
+  }
+  if (d.t === 'e') {
+    score = d.sc || score;
+    updateScore();
+    endMatch(d.win, true);
+  }
+}
+
+/* ---------- 房间状态广播：谁进来了、叫什么、掉没掉 ---------- */
+function onPresence(d) {
+  if (Array.isArray(d.addrs) && d.addrs.length) netAddrs = d.addrs;
+  const pl = d.pl || [];
+  for (let i = 0; i < 2; i++) {
+    const p = pl[i];
+    if (!p) continue;
+    if (p.n) netNames[i] = p.n;
+    netOn[i] = !!p.on;
+  }
+  updateNameLabels();
+  if (netPhase === 'ready') refreshReady();
+  else if (netLobbyOpen) refreshLobby();
+
+  const peerIn = netRole === 'host'
+    ? !!(netOn[1] && netNames[1])     // 房主看客机在不在
+    : !!(netOn[0] && netNames[0]);    // 客机看房主在不在
+
+  if (netPhase === 'playing') {
+    if (!peerIn) {
+      running = false;
+      netPhase = 'lobby';
+      netRemote = Object.assign({}, ZERO_KEYS);
+      if (netRole === 'host') {
+        showLobby();
+        setTip('对手断开了，等他重连');
+      } else {
+        netMsg('房主断开了', '连接断了。回到菜单，等房主重新建房再进。');
+      }
+    }
+    return;
+  }
+  if (netPhase === 'end') return;    // 结算界面别被盖掉
+
+  if (peerIn) {
+    if (netReadyShown) refreshReady();
+    else showReady();                // 都到位了 → 进确认界面，等房主点开始
+  } else if (netPhase === 'ready') {
+    netReadyShown = false;
+    showLobby();                     // 对面又走了 → 退回等待
+  }
+}
+
+function applyGuestState(d) {
+  if (tanks.length < 2) return;
+  for (let i = 0; i < 2; i++) {
+    const s = d.tk[i];
+    if (!s) continue;
+    const t = tanks[i];
+    if (netSnap) {
+      t.x = s[0]; t.y = s[1]; t.angle = s[2];
+      t.netTarget = null;
+    } else {
+      t.netTarget = { x: s[0], y: s[1], angle: s[2] };
+    }
+    t.alive = !!s[3];
+    t.spawnGuard = s[4] || 0;
+    t.cd = s[5] || 0;
+    if (s[6]) t.sk = Object.fromEntries(SKILL_KEYS.map((k, j) => [k, s[6][j] || 0]));
+  }
+  // 道具：客机跟着房主的列表走
+  if (d.it) {
+    items = d.it.map(a => ({ x: a[0], y: a[1], type: SKILL_KEYS[a[2]] || 'shield', age: 1 }));
+  }
+  bullets = (d.bl || []).map(pair => {
+    const b = new Bullet(pair[0], pair[1], 0, null);
+    b.vx = 0;
+    b.vy = 0;
+    b.trail = [];
+    return b;
+  });
+  if (d.sc) { score = [d.sc[0] || 0, d.sc[1] || 0]; updateScore(); }
+  netSnap = false;
+}
+
+function sendMap() {
+  const w = walls.map(w => [w.x, w.y, w.w, w.h]);
+  netPost('/api/push', { to: 1, payload: { t: 'm', w } });
+}
+
+function hostBroadcast() {
+  if (netRole !== 'host') return;
+  if (netFrame % 2 !== 0) return;
+  if (netFrame === lastSentFrame) return;
+  lastSentFrame = netFrame;
+  const st = {
+    t: 's',
+    f: netFrame,
+    tk: tanks.map(t => [
+      Math.round(t.x * 10) / 10,
+      Math.round(t.y * 10) / 10,
+      Math.round(t.angle * 100) / 100,
+      t.alive ? 1 : 0,
+      Math.round(t.spawnGuard * 100) / 100,
+      Math.round(t.cd * 100) / 100,
+      SKILL_KEYS.map(k => Math.round((t.sk && t.sk[k] ? t.sk[k] : 0) * 10) / 10)
+    ]),
+    it: items.map(it => [Math.round(it.x), Math.round(it.y), SKILL_KEYS.indexOf(it.type)]),
+    bl: bullets.map(b => [Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10]),
+    sc: score
+  };
+  if (rules === 'time') st.tl = Math.max(0, TIME_LIMIT - roundTimer);
+  netPost('/api/push', { to: 1, payload: st });
+}
+
+function guestSendKeys() {
+  if (netRole !== 'guest') return;
+  if (netFrame === lastInputFrame) return;
+  lastInputFrame = netFrame;
+  const turn = mouseTurn;          // 鼠标流的转向量，随按键一起上传
+  mouseTurn = 0;
+  netPost('/api/push', { to: 0, payload: { t: 'i', k: readInput(0), turn } });
+}
+
+function netMsg(title, text) {
+  const ov = document.getElementById('ov');
+  ov.classList.remove('hide');
+  document.getElementById('ovT').textContent = title;
+  document.getElementById('ovP').textContent = text;
+}
+
+/* ==================== 计分/结算 ==================== */
+let _stTxt = '';
+function setState(t) {
+  if (t === _stTxt) return;
+  _stTxt = t;
+  const el = document.getElementById('stateTxt');
+  if (el) el.textContent = t;
+}
+function setTip(t) {
+  const el = document.getElementById('tipTxt');
+  if (el) el.textContent = t;
+}
+
+const LEVEL_TXT = { easy: '简单', normal: '普通', hard: '困难' };
+function tankName(i) {
+  if (mode === 'net' && netNames[i]) return netNames[i];
+  if (i === 0) return 'P1';
+  const t = tanks[1];
+  if (t && t.isAI) return 'AI · ' + (LEVEL_TXT[t.level] || '普通');
+  return 'P2';
+}
+// 我控的是哪辆？直接看"谁吃键盘"（ctl==='key1' 就是本地键盘那辆），
+// 不靠 netRole 推，避免角色和实际操控错位时把「你」标到对面车上
+function myTankIdx() {
+  const i = tanks.findIndex(t => t && t.ctl === 'key1');
+  return i >= 0 ? i : 0;
+}
+
+function updateNameLabels() {
+  const a = document.getElementById('n1'), b = document.getElementById('n2');
+  if (a) a.textContent = tankName(0);
+  if (b) b.textContent = tankName(1);
+  // 联机时把自己那台的名字点亮，避免"我到底控哪个"
+  const mine = myTankIdx();
+  const on = mode === 'net' || mode === 'pvp';
+  if (a) a.style.color = (on && mine === 0) ? 'var(--p1)' : '';
+  if (b) b.style.color = (on && mine === 1) ? 'var(--p2)' : '';
+}
+
+function updateScore() {
+  document.getElementById('s1').textContent = score[0];
+  document.getElementById('s2').textContent = score[1];
+  updateNameLabels();
+}
+
+function endMatch(winner, fromNet) {
+  if (!running) return;          // 时间到和击杀同帧触发时，只结算一次
+  running = false;
+  paused = false;
+  setPauseUI(false);
+  duel = null;
+  if (netRole) netPhase = 'end';
+  if (netRole === 'host' && !fromNet) {
+    netPost('/api/push', { to: 1, payload: { t: 'e', win: winner, sc: score } });
+  }
+  const ov = document.getElementById('ov');
+  ov.classList.remove('hide');
+  const ovT = document.getElementById('ovT');
+  if (winner < 0) {
+    ovT.innerHTML = '平局';
+    ovT.style.color = 'var(--ink)';
+  } else {
+    const iWin = netRole === 'guest' ? (winner === 1) : (winner === 0);
+    ovT.innerHTML = iWin ? '你赢了' : '你输了';
+    ovT.style.color = iWin ? 'var(--p1)' : 'var(--p2)';
+  }
+  const sub = winner < 0 ? '时间到，打平'
+    : (rules === 'sudden' ? '一命制 · 一击定胜负'
+    : (netRole ? '局域网' : RULES[rules].name) + ' · 一局结束');
+  document.getElementById('ovP').innerHTML =
+    `${esc(tankName(0))} ${score[0]} : ${score[1]} ${esc(tankName(1))} —— ${esc(sub)}` +
+    `<br>本局：<b>${matchStats.kills}</b> 杀 / <b>${matchStats.deaths}</b> 死 / 自杀 ${matchStats.suicides}`;
+  const stEl = document.getElementById('statTxt');
+  if (stEl) stEl.innerHTML = statsLine();
+  setState('对局结束');
+
+  // 生涯只记本地对局，局域网不重复记账
+  if (!netRole) {
+    if (winner < 0) stats.ties++;
+    else if (winner === 0) { stats.wins++; stats.streak++; stats.best = Math.max(stats.best, stats.streak); }
+    else { stats.losses++; stats.streak = 0; }
+    saveStats();
+    if (stEl) stEl.innerHTML = statsLine();
+  }
+
+  const pb = document.getElementById('pvpBtns'); if (pb) pb.classList.add('hide');
+  hideMenuGroups(true);
+  const lb = document.getElementById('lobby'); if (lb) lb.classList.add('hide');
+  netLobbyOpen = false;
+  const mb = document.getElementById('modeBtns');
+  mb.classList.remove('hide');
+  if (netRole) {
+    mb.innerHTML = netRole === 'host'
+      ? `<button class="btn pri" id="again">再来一局</button><button class="btn" id="menu">回到菜单</button>`
+      : `<button class="btn pri" id="menu">回到菜单</button>`;
+    const ag = document.getElementById('again');
+    if (ag) ag.onclick = () => startNetMatch();
+    document.getElementById('menu').onclick = () => { leaveNet(); showMenu(); };
+  } else {
+    mb.innerHTML = `
+      <button class="btn pri" id="again">再来一局</button>
+      <button class="btn" id="menu">换模式</button>`;
+    document.getElementById('again').onclick = () => { score = [0, 0]; setup(mode); };
+    document.getElementById('menu').onclick = showMenu;
+  }
+}
+
+function showMenu() {
+  running = false; paused = false;
+  setPauseUI(false);
+  netLobbyOpen = false;
+  netPhase = null;
+  netReadyShown = false;
+  duel = null;
+  document.getElementById('ov').classList.remove('hide');
+  document.getElementById('ovT').innerHTML = `坦克动荡<small>TANK TROUBLE · LAN · ${VERSION}</small>`;
+  document.getElementById('ovT').style.color = '';
+  document.getElementById('ovP').innerHTML =
+    '炮弹撞墙会反弹，最多五次——打不死对方，很可能弹回来打死自己。<br>' +
+    '场上会刷技能：三连发、穿墙弹、护盾、加速、快装、弹跳，撞上去就吃到。<br>' +
+    'W/S 前后，A/D 转向，<b>J</b> 开火；<b>每死一次换一张新迷宫</b>，双方复位到对角。<br>' +
+    '<span style="color:var(--p1)">局域网：A 台建房，B 台照着房主给的地址打开，两边都是 WASD + J。</span>' +
+    '<br><span style="color:var(--dim)">手机：左半屏拖动摇杆走路，右半屏按住开火。</span>';
+  for (const id of ['pvpBtns', 'ruleBtns', 'nameRow', 'setBtn']) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('hide');
+  }
+  restoreMenuGroups();
+  const stEl = document.getElementById('statTxt');
+  if (stEl) stEl.innerHTML = statsLine();
+  document.getElementById('lobby').classList.add('hide');
+  const mb = document.getElementById('modeBtns');
+  mb.classList.remove('hide');
+  mb.innerHTML = MODE_HTML;
+  bindModeButtons(mb);
+  syncRuleUI();
+  setState('待开局');
+  setTip('玩法：' + RULES[rules].name + ' · 每死一次换新迷宫');
+}
+
+function statsLine() {
+  return `生涯 <b>${stats.kills}</b> 杀 / <b>${stats.deaths}</b> 死（自杀 ${stats.suicides}）` +
+    ` · <b>${stats.wins}</b> 胜 ${stats.losses} 负 · 最高连胜 <b>${stats.best}</b>`;
+}
+
+function bindModeButtons(root) {
+  root.querySelectorAll('button[data-mode]').forEach(btn => {
+    btn.onclick = () => { score = [0, 0]; setup(btn.dataset.mode); };
+  });
+}
+
+/* ==================== 暂停 ==================== */
+function setPauseUI(on) {
+  const po = document.getElementById('pauseOv');
+  if (po) po.classList.toggle('hide', !on);
+  const pb = document.getElementById('pauseBtn');
+  if (pb) {
+    pb.classList.toggle('hide', !running);
+    pb.textContent = on ? '继续 Esc' : '暂停 Esc';
+  }
+}
+
+function togglePause() {
+  if (!running) return;
+  // 联机：房主权威。客机按 Esc 只是发暂停请求，由房主广播状态
+  if (netRole === 'guest') {
+    netPost('/api/push', { to: 0, payload: { t: 'pauseReq' } });
+    setTip('已请求暂停 · 等房主确认');
+    return;
+  }
+  paused = !paused;
+  setState(paused ? '已暂停' : '对局中');
+  setPauseUI(paused);
+  if (netRole === 'host') {
+    netPost('/api/push', { to: 1, payload: { t: 'pause', on: paused } });
+  }
+  if (paused) {
+    // 暂停时把输入清干净，恢复后不会残留「一直往前开 / 一直开火」
+    for (const k in keys) keys[k] = false;
+    mouseFire = false; mouseTurn = 0;
+    touchTurn = 0; touchFwd = 0; touchFireHeld = false;
+    if (stickL) stickL = null;
+    if (stickR) stickR = null;
+    setTip((netRole === 'host' ? '房主暂停 · ' : '') + 'Esc 或点「继续」回到对局');
+  } else {
+    last = performance.now();   // 别把暂停的几秒算进下一帧的 dt
+  }
+}
+
+/* ==================== 主循环 ==================== */
+let acc = 0, last = performance.now();
+function loop(ts) {
+  const dt = Math.min(0.08, (ts - last) / 1000);
+  last = ts;
+  acc += dt;
+  let guard = 0;
+  while (acc >= STEP && guard++ < 5) { update(STEP); acc -= STEP; }
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ==================== 启动 ==================== */
+bindModeButtons(document.getElementById('modeBtns'));
+bindModeButtons(document.getElementById('pvpBtns'));
+
+/* ---- 昵称：每人一个 ID，联机时对面能看到 ---- */
+const NAME_KEY = 'tt_name_v1';
+function randName() {
+  const a = ['铁皮', '闪电', '铁血', '夜行', '静默', '暴走', '老练', '钢牙', '无影', '迷彩', '暴躁', '冷面'];
+  const b = ['车长', '炮手', '老兵', '新兵', '队长', '猎手', '铁牛', '夜莺', '小钢炮', '土豆', '机器猫'];
+  return a[Math.floor(Math.random() * a.length)] + b[Math.floor(Math.random() * b.length)] +
+    '-' + (1000 + Math.floor(Math.random() * 9000));
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+try { netName = localStorage.getItem(NAME_KEY) || ''; } catch (e) {}
+if (!netName) netName = randName();
+function saveName() { try { localStorage.setItem(NAME_KEY, netName); } catch (e) {} }
+saveName();
+
+const nameInp = document.getElementById('nameInp');
+if (nameInp) {
+  nameInp.value = netName;
+  nameInp.addEventListener('change', () => {
+    netName = nameInp.value.trim().slice(0, 12) || randName();
+    nameInp.value = netName;
+    saveName();
+    updateNameLabels();
+  });
+}
+const nameRndBtn = document.getElementById('nameRnd');
+if (nameRndBtn) nameRndBtn.addEventListener('click', () => {
+  netName = randName();
+  if (nameInp) nameInp.value = netName;
+  saveName();
+  updateNameLabels();
+  if (netLobbyOpen) refreshLobby();
+});
+
+/* ---- 玩法切换 ---- */
+function syncRuleUI() {
+  document.querySelectorAll('#ruleBtns .mini').forEach(b => b.classList.toggle('sel', b.dataset.rule === rules));
+}
+document.querySelectorAll('#ruleBtns .mini').forEach(b => b.addEventListener('click', () => {
+  rules = b.dataset.rule;
+  saveRules();
+  syncRuleUI();
+  setTip('玩法：' + RULES[rules].name + ' · ' + RULES[rules].desc);
+}));
+syncRuleUI();
+updateNameLabels();
+
+// 测试入口：?rules=time|party|sudden 指定玩法，?name= 指定昵称
+const qs = new URLSearchParams(location.search);
+if (qs.get('rules') && RULES[qs.get('rules')]) { rules = qs.get('rules'); syncRuleUI(); }
+if (qs.get('name')) {
+  netName = qs.get('name').slice(0, 12);
+  if (nameInp) nameInp.value = netName;
+}
+
+/* ---- 操作设置面板：键盘 / 鼠标 两套 ---- */
+const setPanel = document.getElementById('setPanel');
+const keyHint = document.getElementById('keyHint');
+function syncSetUI() {
+  if (setPanel) {
+    for (const el of setPanel.querySelectorAll('.opt[data-inp]')) el.classList.toggle('sel', el.dataset.inp === pref.input);
+    const so = document.getElementById('sndOpt');
+    const st = document.getElementById('sndTxt');
+    if (so) so.classList.toggle('sel', pref.sound !== false);
+    if (st) st.textContent = pref.sound === false
+      ? '关 · 静音，只留画面提示'
+      : '开 · 开炮 / 撞墙 / 吃道具都有提示';
+  }
+  if (keyHint) {
+    keyHint.innerHTML = pref.input === 'mouse'
+      ? '<kbd>鼠标</kbd> 左右移动转向 <kbd>右键</kbd> 发射 <kbd>W</kbd><kbd>S</kbd> 前后'
+      : '<kbd>W</kbd><kbd>S</kbd> 进退 <kbd>A</kbd><kbd>D</kbd> 转向 <kbd>J</kbd> 开火';
+  }
+}
+if (setPanel) {
+  setPanel.querySelectorAll('.opt[data-inp]').forEach(el => el.addEventListener('click', () => {
+    pref.input = el.dataset.inp;
+    savePref();
+    syncSetUI();
+  }));
+  const so = document.getElementById('sndOpt');
+  if (so) so.addEventListener('click', () => {
+    pref.sound = pref.sound === false;
+    savePref();
+    syncSetUI();
+  });
+  const sr = document.getElementById('statReset');
+  if (sr) sr.addEventListener('click', () => {
+    stats = { kills: 0, deaths: 0, suicides: 0, wins: 0, losses: 0, ties: 0, streak: 0, best: 0 };
+    saveStats();
+    const stEl = document.getElementById('statTxt');
+    if (stEl) stEl.innerHTML = statsLine();
+    sr.textContent = '已清空';
+    setTimeout(() => { sr.textContent = '清空生涯战绩'; }, 1200);
+  });
+  const sb = document.getElementById('setBtn');
+  if (sb) sb.addEventListener('click', () => { syncSetUI(); setPanel.classList.remove('hide'); });
+  const sd = document.getElementById('setDone');
+  if (sd) sd.addEventListener('click', () => setPanel.classList.add('hide'));
+}
+syncSetUI();
+const verEl = document.getElementById('verTxt');
+if (verEl) verEl.textContent = VERSION;
+const stEl0 = document.getElementById('statTxt');
+if (stEl0) stEl0.innerHTML = statsLine();
+// 测试入口：?set=1 直接展开操作设置面板
+if (location.search.includes('set=')) { syncSetUI(); setPanel.classList.remove('hide'); }
+const nhb = document.getElementById('netHostBtn');
+const ngb = document.getElementById('netGuestBtn');
+if (nhb) nhb.addEventListener('click', () => joinNet('host'));
+if (ngb) ngb.addEventListener('click', () => joinNet('guest'));
+
+// 暂停面板按钮 + 画面右上角的常驻暂停按钮（Esc 被浏览器吃掉/没有键盘时也能点）
+const pauseBtn = document.getElementById('pauseBtn');
+if (pauseBtn) pauseBtn.addEventListener('click', () => { if (running) togglePause(); });
+const pResume = document.getElementById('pResume');
+if (pResume) pResume.addEventListener('click', () => togglePause());
+const pMenu = document.getElementById('pMenu');
+if (pMenu) pMenu.addEventListener('click', () => {
+  if (netRole) leaveNet();
+  paused = false;
+  setPauseUI(false);
+  showMenu();
+});
+
+// 测试入口：?net=host / ?net=guest 自动进房
+if (location.search.includes('net=host')) setTimeout(() => joinNet('host'), 40);
+if (location.search.includes('net=guest')) setTimeout(() => joinNet('guest'), 40);
+
+// 测试入口：?demo 固定 AI 对局，并按节奏模拟鼠标右键发射，用来验证弹道与残影
+if (location.search.includes('demo')) {
+  pref.input = 'mouse';
+  setup('ai-normal');
+  tanks[0].spawnGuard = 0;
+  tanks[0].sk = { speed: 4, shield: 3, triple: 3 };
+  window.__clicks = 0;
+  for (let i = 0; i < 460; i++) {
+    if (i % 23 === 0) { mouseFire = true; window.__clicks++; }
+    update(STEP);
+  }
+  render();
+  const tt = document.getElementById('tipTxt');
+  if (tt) tt.textContent = `demo 点击 ${window.__clicks} · 场上子弹 ${bullets.length} · 道具 ${items.length} · 比分 ${score[0]}:${score[1]}`;
+  setInterval(render, 40);
+}
+
+// 测试入口：?selfkill 贴着右墙朝墙打一发，验证子弹弹回来能打死自己
+if (location.search.includes('selfkill')) {
+  setup('pvp');
+  const t = tanks[0];
+  t.spawnGuard = 0;
+  t.x = W - 70; t.y = 90; t.angle = 0;
+  const t2 = tanks[1];
+  t2.alive = true; t2.x = 100; t2.y = H - 100;
+  fire(t);
+  for (let i = 0; i < 700; i++) update(STEP);
+  render();
+  const tt = document.getElementById('tipTxt');
+  if (tt) tt.textContent = `selfkill 比分 ${score[0]}:${score[1]} · P1 存活 ${tanks[0].alive}`;
+  setInterval(render, 40);
+}
+
+// 测试入口：?angletest 验证「复活保持死前炮口角度」（开局朝上，死时朝右，复活应仍朝右）
+if (location.search.includes('angletest')) {
+  setup('pvp');
+  const t = tanks[0];
+  t.spawnGuard = 0;
+  t.x = W - 70; t.y = 90; t.angle = 0;
+  const t2 = tanks[1];
+  t2.alive = true; t2.x = 100; t2.y = H - 100;
+  const a0 = t.angle;
+  fire(t);
+  for (let i = 0; i < 900; i++) update(STEP);
+  render();
+  const tt = document.getElementById('tipTxt');
+  if (tt) tt.textContent = `angletest 死前 ${a0.toFixed(3)} · 复活后 ${t.angle.toFixed(3)} · 存活 ${t.alive} · 比分 ${score[0]}:${score[1]}`;
+  setInterval(render, 40);
+}
+
+// ?auto：双方都交给 AI，直接开局（用于截图 / 无头验证）
+if (location.search.includes('auto')) {
+  score = [0, 0];
+  setup('ai-hard');
+  // P1 不动当靶子，用来验证 AI 的命中能力
+  setTimeout(() => {
+    for (let i = 0; i < 1800; i++) update(STEP);
+    render();
+  }, 30);
+}
+
+// 测试入口：?shoot=1&mode=ai-normal&rules=time&frames=300
+// 按指定玩法开局、手动推进 N 帧再截图，用来回归各玩法的画面
+if (qs.has('shoot')) {
+  const m = qs.get('mode') || 'ai-normal';
+  setup(m);
+  // ?names=甲|乙 伪造联机昵称，验证 HUD 名字显示
+  const nm = qs.get('names');
+  if (nm) {
+    const parts = nm.split('|');
+    netNames = [parts[0] || '', parts[1] || ''];
+    mode = 'net';
+    updateScore();
+  }
+  const n = parseInt(qs.get('frames') || '300', 10);
+  for (let i = 0; i < n; i++) {
+    if (m !== 'pvp' && i % 45 === 0 && tanks[0] && tanks[0].alive) { tanks[0].cd = 0; fire(tanks[0]); }
+    update(STEP);
+  }
+  render();
+  setTip('shoot · ' + rules + ' · 子弹 ' + bullets.length + ' · 道具 ' + items.length +
+    ' · ' + score[0] + ':' + score[1] + ' · 剩余 ' +
+    (rules === 'time' ? Math.ceil(Math.max(0, TIME_LIMIT - roundTimer)) + 's' : '—'));
+  setInterval(render, 40);
+}
+
+// 测试入口：?ready=1（房主视角）/ ?ready=1&asguest=1（客机视角）——本地伪造双人，单看确认界面
+if (qs.has('ready')) {
+  mode = 'net';
+  netRole = qs.get('asguest') ? 'guest' : 'host';
+  netNames = ['甲号车长', '乙号炮手'];
+  netOn = [true, true];
+  setupNet();
+  showReady();
+}
+
+// 测试入口：?hold=up 一直按住前进；?debugnet=1 把联机角色/标记索引/两车坐标打到 tipTxt
+if (qs.get('hold') === 'up') keys['w'] = true;
+if (qs.has('debugnet')) {
+  setInterval(() => {
+    const ctl = tanks.map(t => t && t.ctl).join('/');
+    const pos = tanks.map(t => t ? Math.round(t.x) + ',' + Math.round(t.y) : '-').join(' ');
+    const col = tanks.map(t => t && t.color).join('/');
+    setTip(`dbg role=${netRole || '-'} ph=${netPhase || '-'} myIdx=${myTankIdx()} ctl=${ctl} col=${col} pos=${pos}`);
+  }, 300);
+}
+
+// 测试入口：?selftest=1 跑一遍碰撞脱困 / 每杀换图 / 同归于尽 / 统计
+if (qs.has('selftest')) {
+  const out = [];
+  try {
+  const ok = (name, cond, info) => out.push((cond ? 'PASS ' : 'FAIL ') + name + (info ? ' · ' + info : ''));
+
+  // 1. 迷宫出生点：不贴墙、有退路、互相没有直射视线
+  let mazeBad = 0, losBad = 0, openBad = 0;
+  for (let i = 0; i < 10; i++) {
+    const sp = buildMaze();
+    if (blockedAt(sp.s1.x, sp.s1.y) || blockedAt(sp.s2.x, sp.s2.y)) mazeBad++;
+    if (!pathExists(sp.s1, sp.s2)) mazeBad++;
+    if (!spawnOpen(sp.s1) || !spawnOpen(sp.s2)) openBad++;
+    if (hasLineOfSight(sp.s1.x, sp.s1.y, sp.s2.x, sp.s2.y)) losBad++;
+  }
+  ok('maze-spawn', mazeBad === 0, mazeBad + '/10 bad');
+  ok('maze-exits', openBad === 0, openBad + '/10 bad');
+  ok('maze-no-los', losBad === 0, losBad + '/10 los');
+
+  // 2. 墙角脱困：顶死在外墙内角，按前进 90 帧应该能蹭出去
+  setup('pvp');
+  const t0 = tanks[0];
+  t0.spawnGuard = 0;
+  t0.x = WALL_T + TANK_R; t0.y = WALL_T + TANK_R; t0.angle = -Math.PI * 0.75;
+  const sx = t0.x, sy = t0.y;
+  keys['w'] = true;
+  for (let i = 0; i < 90; i++) update(STEP);
+  keys['w'] = false;
+  const moved = Math.hypot(t0.x - sx, t0.y - sy);
+  ok('corner-escape', moved > 1.5 && !circleHitsWall(t0.x, t0.y, t0.r + 1),
+    'moved ' + moved.toFixed(1) + 'px · 卡墙=' + circleHitsWall(t0.x, t0.y, t0.r + 1));
+
+  // 3. 每杀换图：判定窗口里胜者仍能走位躲弹（但不许开火），窗口结束再换图
+  setup('pvp');
+  const beforeWalls = walls.length + ':' + walls.map(w => w.x + ',' + w.y + ',' + w.w + ',' + w.h).join('|');
+  killTank(tanks[1], tanks[0]);
+  const kx = tanks[0].x, ky = tanks[0].y;
+  keys['w'] = true; keys['j'] = true;
+  for (let i = 0; i < 30; i++) update(STEP);
+  keys['w'] = false; keys['j'] = false;
+  const dMove = Math.hypot(tanks[0].x - kx, tanks[0].y - ky);
+  ok('duel-move', !!duel && dMove > 2 && bullets.length === 0,
+    'move=' + dMove.toFixed(2) + ' t=' + (duel ? duel.t.toFixed(2) : '-') + ' b=' + bullets.length);
+  for (let i = 0; i < 100; i++) update(STEP);
+  const afterWalls = walls.length + ':' + walls.map(w => w.x + ',' + w.y + ',' + w.w + ',' + w.h).join('|');
+  ok('kill-new-maze', beforeWalls !== afterWalls, 'walls changed');
+  ok('kill-reset-both', tanks[0].alive && tanks[1].alive, tanks.map(t => t.alive).join('/'));
+  ok('kill-spawn-far', Math.hypot(tanks[0].x - tanks[1].x, tanks[0].y - tanks[1].y) > 500,
+    Math.round(Math.hypot(tanks[0].x - tanks[1].x, tanks[0].y - tanks[1].y)) + 'px');
+  ok('kill-score', score[0] === 1 && score[1] === 0, score.join(':'));
+
+  // 4. 同归于尽：判定窗口内互杀 → 两边各记一分
+  setup('pvp');
+  score = [0, 0]; updateScore();
+  killTank(tanks[0], tanks[1]);
+  killTank(tanks[1], tanks[0]);
+  ok('mutual-pending', duel && duel.traded && score[0] === 0 && score[1] === 0, score.join(':'));
+  for (let i = 0; i < 110; i++) update(STEP);
+  ok('mutual-kill', score[0] === 1 && score[1] === 1, score.join(':'));
+  ok('mutual-reset', tanks[0].alive && tanks[1].alive, tanks.map(t => t.alive).join('/'));
+
+  // 4b. ESC 暂停：冻结更新，恢复后继续
+  setup('pvp');
+  const px = tanks[0].x, py = tanks[0].y;
+  keys['w'] = true;
+  togglePause();
+  for (let i = 0; i < 60; i++) update(STEP);
+  const froze = Math.hypot(tanks[0].x - px, tanks[0].y - py) < 0.2 && paused;
+  togglePause();
+  keys['w'] = true;                 // 暂停会清空按键，恢复后重新按住
+  for (let i = 0; i < 45; i++) update(STEP);
+  const resumed = !paused && Math.hypot(tanks[0].x - px, tanks[0].y - py) > 5;
+  keys['w'] = false;
+  ok('pause-freeze', froze && resumed, 'froze=' + froze + ' resumed=' + resumed);
+
+  // 5. 生涯统计：赢一局应该 +1 胜
+  setup('pvp');
+  score = [4, 0];
+  endMatch(0);
+  ok('stats-win', stats.wins >= 1 && stats.streak >= 1, stats.wins + 'w/' + stats.streak + 'streak');
+
+  // 6. 联机客机：换图瞬间吸附 + 比分跟随房主
+  netRole = 'guest';
+  setupNet();
+  netNames = ['甲号车长', '乙号炮手'];
+  onNetMsg({ t: 'm', w: [[0, 0, W, WALL_T], [0, H - WALL_T, W, WALL_T], [0, 0, WALL_T, H], [W - WALL_T, 0, WALL_T, H]] });
+  onNetMsg({ t: 's', tk: [[200, 200, 0.5, 1, 0, 0, [0, 0, 0, 0, 0, 0]], [300, 300, 1.0, 1, 0, 0, [0, 0, 0, 0, 0, 0]]], it: [], bl: [], sc: [2, 3] });
+  ok('net-snap', Math.abs(tanks[0].x - 200) < 0.01 && Math.abs(tanks[1].x - 300) < 0.01, tanks.map(t => Math.round(t.x)).join('/'));
+  ok('net-score', score[0] === 2 && score[1] === 3, score.join(':'));
+  netRole = null;
+
+  document.title = 'SELFTEST ' + out.filter(r => r.startsWith('PASS')).length + '/' + out.length;
+  document.body.dataset.selftest = out.join(' ;; ');
+  const tt = document.getElementById('tipTxt');
+  if (tt) tt.textContent = out.join(' | ');
+  } catch (err) {
+    document.title = 'SELFTEST ERR ' + (err && err.message ? err.message : err);
+    document.body.dataset.selftest = 'ERR ' + out.join(' ;; ') + ' ;; ' + (err && err.stack ? err.stack : err);
+  }
+  showMenu();
+}
+
+// 测试入口：?bench=1 三档 AI 各打一个静止靶，看击杀节奏（同一张图更公平）
+if (qs.has('bench')) {
+  const res = [];
+  const trials = parseInt(qs.get('btrials') || '3', 10);
+  const frames = parseInt(qs.get('bframes') || '1200', 10);
+  for (const lv of ['easy', 'normal', 'hard']) {
+    let kills = 0, firsts = 0, firstN = 0;
+    for (let trial = 0; trial < trials; trial++) {
+      setup('ai-' + lv);
+      score = [0, 0]; updateScore();
+      let first = null;
+      for (let f = 0; f < frames && running; f++) {
+        update(STEP);
+        if (first === null && score[1] > 0) first = f / 60;
+      }
+      kills += score[1];
+      if (first !== null) { firsts += first; firstN++; }
+    }
+    res.push(lv + ': 均杀=' + (kills / trials).toFixed(1) +
+      ' 首杀=' + (firstN ? (firsts / firstN).toFixed(1) + 's' : '—'));
+  }
+  document.body.dataset.bench = res.join(' ;; ');
+  const tt = document.getElementById('tipTxt');
+  if (tt) tt.textContent = res.join(' | ');
+  showMenu();
+}
+
+// 调试快照（给无头测试用）
+window.__ttDebug = () => ({
+  mode, rules, running, score, walls, bullets,
+  tanks: tanks.map(t => ({ ctl: t.ctl, ai: !!t.isAI, lvl: t.level, x: t.x, y: t.y, a: t.angle, alive: t.alive, tgt: t.aiTarget,
+    cd: t.cd, pathAng: t.pathAng, stuck: t._stuck, back: t._back }))
+});
+
+// 测试入口：?wdbg 打一行布局尺寸，排查窄屏溢出
+if (qs.has('wdbg')) {
+  setTimeout(() => {
+    const q = s => { const el = document.querySelector(s); return el ? Math.round(el.getBoundingClientRect().width) : -1; };
+    setTip(`vw=${innerWidth} wrap=${q('.wrap')} stage=${q('.stage')} ov=${q('.overlay')} btns=${q('#modeBtns')} foot=${q('.foot')}`);
+  }, 300);
+}
+
+// 测试入口：?touchui 直接把双摇杆画出来，检查触屏提示的样式
+if (qs.has('touchui')) {
+  setup('ai-normal');
+  touchMode = true;
+  touchFwd = 0.55;
+  stickL = { id: 1, x0: 92, y0: H - 92, x: 92, y: H - 92 };
+  stickR = { id: 2, x0: W - 92, y0: H - 92, x: W - 92, y: H - 92 };
+  setTip('touchui · 左摇杆前推 55% · 右摇杆开火');
+}
+
+// 测试入口：?pause=1 直接进一局并暂停；?duel=1 直接摆出击杀判定画面
+if (qs.has('pause')) {
+  setup('ai-normal');
+  togglePause();
+}
+if (qs.has('duel')) {
+  setup('pvp');
+  killTank(tanks[1], tanks[0]);
+  if (duel) {
+    duel.t = 1.6;                       // 截图停留，不自动结算
+    setInterval(() => { if (duel) duel.t = 1.6; }, 80);
+  }
+}
+
+// 菜单背景先铺一层迷宫
+buildMaze();
+render();
+</script>
+</body>
+</html>
